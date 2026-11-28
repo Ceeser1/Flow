@@ -500,6 +500,7 @@ function start() {
     clearLyricsCache: call(() => lyricsClient.clear()),
     onLyricsChanged: on('lyrics:changed'),
     shareLink: call(() => remote.shareLink()),
+    alexa: call((action, body) => remote.alexa(String(action || ''), body)),
     recordAwayListen: call((song, listened, duration) => actions.recordAwayListen({ song, listened, duration })),
     // Internet Radio (5.3.1): played through the server, its time in the Statistics, the profile's favourites there.
     radio: radioCalls,

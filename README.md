@@ -71,6 +71,9 @@ Flow is made for private use.
 - **Shared playlists** to follow other profiles' playlists
 - **Administration** for admins: profiles, every playlist and who owns it, rules, recent uploads, trash
 - **Weekly backups**
+- **Alexa**: "Alexa, tell Flow to play playlist Evening Mix", louder, next song,
+  what's playing (a skill on your own Amazon account; the server must be
+  reachable over the internet, see [alexa-skill](alexa-skill/README.md))
 
 ### Jam sessions
 - Listen **together** with other devices on the same server

@@ -56,6 +56,7 @@ extend(SettingsPanel, {
         right: this._secretField(on),
       }),
       this._profileRow(),
+      this._alexaRow(),
       this._switchRow(),
     ];
     return rows;

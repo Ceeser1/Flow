@@ -598,10 +598,22 @@ test('controllers (a smart home, later) reach sessions and idle players without 
   assert.equal(c.args.contextName, 'Evening');
   const players = t.sessions.players();
   assert.equal(players.length, 3);
-  assert.deepEqual(players.find((p) => p.client === 'host-aaaaaaaa'), {
-    client: 'host-aaaaaaaa', profileName: 'Ceeser', device: 'Living room', sessionId, host: true,
+  const host = players.find((p) => p.client === 'host-aaaaaaaa');
+  assert.deepEqual(host, {
+    client: 'host-aaaaaaaa', profileId: null, profileName: 'Ceeser', device: 'Living room', sessionId, host: true, playing: true, lastPlayedAt: t.clock.now() - 200,
   });
   assert.equal(players.find((p) => p.client === 'join-cccccccc').sessionId, null);
+  assert.equal(players.find((p) => p.client === 'join-cccccccc').lastPlayedAt, 0);
+  // What it plays, for Alexa's "what's playing".
+  assert.equal(t.sessions.playerState('host-aaaaaaaa').songId, 's1');
+  assert.equal(t.sessions.playerState('join-cccccccc'), null);
+  // Alexa changes the volume of a host that does not share it; anyone else may not.
+  t.sessions.controlSession(sessionId, 'volumeBy', { delta: 0.1 }, { profileName: 'Ceeser', alexa: true });
+  const v = t.live.take('host-aaaaaaaa', 'control');
+  assert.deepEqual([v.action, v.args, v.from.alexa], ['volumeBy', { delta: 0.1 }, true]);
+  assert.throws(() => t.sessions.controlSession(sessionId, 'volumeBy', { delta: 0.1 }, { profileName: 'Someone' }), /volume/);
+  t.sessions.controlPlayer('join-cccccccc', 'volume', { value: 0.4 }, { alexa: true });
+  assert.equal(t.live.take('join-cccccccc', 'control').args.value, 0.4);
 });
 
 test('only apps with a live channel take part', () => {

@@ -543,6 +543,8 @@ handle('guest:call', ({ action, args = {} }) => {
 
 // Sharing the server by QR code (4.0): the link, a link pasted, and a code's squares.
 handle('server:shareLink', () => remote.shareLink());
+// Alexa (5.5.0): the profile's paired Alexas, a code to pair one, one taken off.
+handle('server:alexa', ({ action, body }) => remote.alexa(String(action || ''), body));
 handle('server:connectLink', (text) => remote.connectLink(String(text || '')));
 handle('qr:encode', (text) => require('@flow/core/qr').encode(String(text || '')));
 

@@ -437,6 +437,7 @@ function start() {
     clearLyricsCache: call(() => lyricsClient.clear()),
     onLyricsChanged: on('lyrics:changed'),
     shareLink: call(() => remote.shareLink()),
+    alexa: call((action, body) => remote.alexa(String(action || ''), body)),
     recordAwayListen: call((song, listened, duration) => actions.recordAwayListen({ song, listened, duration })),
     recordRadioListen: call((station, listened, listen) => actions.recordRadioListen({ station, listened, listen })),
     setRadioFavourite: call((station, on, index = null) => actions.setRadioFavourite({ station, on, index })),

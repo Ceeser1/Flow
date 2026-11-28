@@ -15,6 +15,7 @@ const { createSessions } = require('./sessions');
 const { createActivity } = require('./activity');
 const { createBackups } = require('./backups');
 const { createLyricsStore } = require('./lyrics');
+const { createAlexa } = require('./alexa');
 const model = require('@flow/core/libraryModel');
 const tools = require('./tools');
 const tailscaleMod = require('./tailscale');
@@ -27,7 +28,8 @@ const TAG_CHECK_MS = 5000;
 const TRASH_MS = 24 * 60 * 60 * 1000;
 
 /**
- * opts: { home, music, port, host, log, detectTailscale, discoveryPort, livePingMs, coverDeps, convertQuietMs, lookupInfo, lookupLyrics, fillLyrics, lyricsPauseMs }.
+ * opts: { home, music, port, host, log, detectTailscale, discoveryPort, livePingMs, coverDeps, convertQuietMs, lookupInfo, lookupLyrics, fillLyrics, lyricsPauseMs, alexaVerify }.
+ * alexaVerify: how Alexa's requests are checked (tests; left out: Amazon's signature, alexaVerify.js).
  * Resolves { port, config, library, tailscale, close }. discoveryPort: the UDP
  * port the apps' search is answered on (null: not at all; left out: the
  * default port if the server's settings say so).
@@ -60,8 +62,13 @@ async function startServer(opts = {}) {
   // The apps' live channels (the Active Sessions); nothing about them outlives a restart.
   const live = createLive({ log, pingMs: opts.livePingMs });
   // Songs guests bring into a session live in <home>/session-songs, for that session only.
+  const sessionLib = sessionLibrary(library);
   const sessions = createSessions({
-    live, library: sessionLibrary(library), log, songDir: path.join(config.home, 'session-songs'),
+    live, library: sessionLib, log, songDir: path.join(config.home, 'session-songs'),
+  });
+  // Alexa (5.5.0): voice commands from Amazon for the paired profiles' players.
+  const alexa = createAlexa({
+    config, sessions, library: sessionLib, log, verify: opts.alexaVerify,
   });
   // What the admins see of the profiles: addresses, last seen, failed sign-ins.
   const activity = createActivity({ config });
@@ -95,7 +102,7 @@ async function startServer(opts = {}) {
   });
   const fillLyrics = () => (opts.fillLyrics ? lyrics.fill(() => library.data.songs) : null);
   const server = createHttpServer({
-    config, library, version, log, tailscale: () => tailscale, downloads, live, sessions, activity, backups, lyrics, push,
+    config, library, version, log, tailscale: () => tailscale, downloads, live, sessions, activity, backups, lyrics, push, alexa,
   });
 
   const port = opts.port !== undefined ? opts.port : config.get().port;
@@ -148,6 +155,7 @@ async function startServer(opts = {}) {
     downloads,
     live,
     sessions,
+    alexa,
     activity,
     backups,
     tailscale: () => tailscale,
@@ -201,6 +209,22 @@ function sessionLibrary(library) {
       }
       const p = (v.playlists || []).find(wanted) || (v.sharedPlaylists || []).find(wanted);
       return p ? { id: p.id, name: p.name, ids: p.entries.map((e) => e.songId) } : null;
+    },
+    /** The playlists a profile can start by name (Alexa, 5.5.0): its own first, then those shared with it. */
+    playlists(profileId) {
+      const v = library.snapshot(profileId && library.profileIds().includes(profileId) ? profileId : null);
+      const out = [];
+      const seen = new Set();
+      for (const [list, own] of [[v.playlists || [], true], [v.sharedPlaylists || [], false]]) {
+        for (const p of list) {
+          if (!p || !p.id || seen.has(p.id)) continue;
+          seen.add(p.id);
+          out.push({
+            id: p.id, name: String(p.name || ''), own, ...(p.favourites ? { favourites: true } : {}),
+          });
+        }
+      }
+      return out;
     },
   };
 }

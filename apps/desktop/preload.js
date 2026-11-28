@@ -189,6 +189,8 @@ contextBridge.exposeInMainWorld('flow', {
   // Sharing the server by QR code (4.0): { link, code, name }; a flow://connect link
   // connected to ({ name }); a QR code's squares ({ size, modules }).
   shareLink: () => call('server:shareLink'),
+  // Alexa (5.5.0): 'status', 'pair' or 'unlink' ({ id } | { all: true }) for the signed-in profile.
+  alexa: (action, body) => call('server:alexa', { action, body }),
   // Away listens (a guest in another server's session): totals only.
   recordAwayListen: (song, listened, duration) => call('library:recordAwayListen', { song, listened, duration }),
   // A piece of Internet Radio heard (5.1, radio.js).

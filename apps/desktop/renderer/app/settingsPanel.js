@@ -72,6 +72,7 @@ const SettingsPanel = {
       if (this.modal) this._drawAdmin();
       if (this.modal) Stats.soon();
       if (this.modal && this._jamNote) this._jamNote();
+      if (this.modal && this._drawAlexa) this._drawAlexa();
     });
     // Lyrics kept, or the background lookups moved on (4.0).
     if (window.flow.onLyricsChanged) {

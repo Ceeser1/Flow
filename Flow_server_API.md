@@ -144,7 +144,9 @@ Open to anyone (only the refusals above apply).
   `radioFavs` (each profile's Favourite Radios: `radioFavs` in the library,
   `setRadioFavourite` and `renameRadio`) and `radioRelay` (Internet Radio
   played through the server, see [Internet Radio](#internet-radio)). From
-  5.4.0: `collabPlaylists` (collaborative playlists, see Commands).
+  5.4.0: `collabPlaylists` (collaborative playlists, see Commands). From
+  5.5.0: `alexa` (the Flow skill's requests and Alexa pairing, see
+  [Alexa](#alexa)).
 - `password`: whether this caller has to sign in.
 - `tailscale`: only at level 2 and up, only to callers on a private network
   that did not come through a proxy.
@@ -723,6 +725,7 @@ members, `queueOnly` and `skipVote` (below).
 | `playSong` | `songId`, `ids?`, `contextName?`, `contextId?` |
 | `playPlaylist` | `playlistId` or `name` (`"all"` / "All Songs" works too); worked out from the library |
 | `volume` | `value` (0-1); only when the host allows it (403) |
+| `volumeBy` | `delta` (-1 to 1, from where it is); only when the host allows it (403). From 5.5.0 |
 | `skipVote` | `on` (false takes the vote back); only where the host asks for votes (409 otherwise). → `{ voted, votes, needed }`, or `{ voted: false, skipped: true }` when it settled the vote |
 
 **The host's rules** (from 5.3; `sessionRules` in the hello's `features`),
@@ -761,7 +764,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/jso
 | `joinResult` | who asked | `{ requestId, sessionId, ok: true, session, state }`, or `ok: false` with `reason`: `declined` (+ `retryIn`), `expired`, `full`, `ended`, `unshared` |
 | `session` | every member, when members, the host's rules or the votes change | `{ session }`, with `joined` / `left` (a member), `hostChanged`, and from 5.3 `vote: { by, on }` (a member voted to skip, or took it back) or `skipped: { votes, needed }` |
 | `state` | the members | `{ sessionId, state }` |
-| `control` | the host | `{ sessionId, action, args, from: { client, profileName, device } }` |
+| `control` | the host | `{ sessionId, action, args, from: { client, profileName, device } }`; from 5.5.0 `from.alexa: true` for Alexa's commands (the app's own profile: its `volume` and `volumeBy` are carried out even where the host does not share its volume) |
 | `hostChanged` | the new host | `{ sessionId, previous: { client, profileName, device }, reason, state, session }` |
 | `left` | a member that is out | `{ sessionId, reason }`: `left`, `dropped`, `joinedOther`, `ended`, `idle` |
 
@@ -780,6 +783,61 @@ duration, format, by }]`. The controls take their ids like the library's
 A song a guest brought into this app's session, with Range; `?client=<install
 id>` (and `?t=` with a password) names the app. 404 for an app outside that
 session.
+
+## Alexa
+
+From 5.5.0 (`alexa` in the hello's `features`). The Flow skill is a custom
+skill on the user's own Amazon account (development mode); Amazon calls the
+server straight, so it needs an https address on the internet (level 3 or 4).
+The skill package and its setup are in `alexa-skill/`.
+
+### POST /api/alexa
+
+Amazon's requests for the skill, open to anyone (no token). Each one is
+checked as Amazon asks: `SignatureCertChainUrl` (https, `s3.amazonaws.com`,
+a path under `/echo.api/`), its certificate chain (dates, the leaf for
+`echo-api.amazon.com`, signed up to a trusted root), `Signature-256` over the
+body exactly as sent, and a timestamp within 150 seconds. Then the skill's id:
+learned at the first pairing, any other skill is refused from then on. 400
+for anything that fails. The answer is the Alexa response JSON.
+
+What Alexa can do once an Alexa user (or a voice Alexa recognises) is paired
+with a profile: pause, resume, stop, next, previous, start over, shuffle and
+repeat on/off, louder/quieter (`alexa.volumeStep` points in `server.json`,
+10 at first), volume to a percent, play a playlist by its name (roughly
+matched; the profile's own first), All Songs, Favourites, and what's playing.
+The commands go to the profile's app that plays, else the one that played
+last, else any connected (`control` with `from.alexa`).
+
+### GET /api/alexa
+
+The signed-in profile's (the Default / Shared without one) paired Alexas:
+
+```json
+{
+  "links": [{ "id": "3f2a9c01b4d7", "at": 1764300000000, "voice": false }],
+  "code": { "code": "4821", "expiresIn": 512 },
+  "reachable": true,
+  "endpoint": "https://music.example.com/api/alexa",
+  "volumeStep": 10
+}
+```
+
+`code`: one waiting to be said, or null. `reachable`: level 3 or 4 with a
+public address. `endpoint`: what to enter in the skill's setup.
+
+### POST /api/alexa/pair
+
+A new code for the profile, `{ code, expiresIn }`: 4 digits, once, for 10
+minutes; its earlier one is gone. Said to Alexa ("Alexa, tell Flow to
+connect 4821"), it pairs that Alexa user (and the person, where Alexa knows
+the voice) with the profile. Five wrong codes from one Alexa user wait 10
+minutes; thirty from anyone throw away every code waiting.
+
+### POST /api/alexa/unlink `{ id }` or `{ all: true }`
+
+One paired Alexa of the profile, or all of them, taken off; the status again.
+With no Alexa paired any more, the skill's id is forgotten too.
 
 ## Guests from other servers
 

@@ -57,10 +57,13 @@
 // song playing and gone with it, and with a member that leaves. The members
 // see both in the session's `rules` and `votes` { clients, needed }.
 //
-// For other controllers (a smart home, later): controlSession() and
+// For other controllers (Alexa, alexa.js, 5.5.0): controlSession() and
 // controlPlayer() take the same actions without being a member, players()
-// lists every app connected (playing or not), and playPlaylist is worked
-// out here from the library, so a controller needs no library of its own.
+// lists every app connected (playing or not, and when it last played),
+// playerState() what one plays, and playPlaylist is worked out here from the
+// library, so a controller needs no library of its own. Alexa (from.alexa)
+// is the device's own profile speaking: it changes the volume whether or not
+// the host lets its members, also by a step (`volumeBy { delta }`, 5.5.0).
 
 const crypto = require('crypto');
 const fs = require('fs');
@@ -182,6 +185,7 @@ function createSessions({
   const cooldowns = new Map(); // "sessionId|client" -> until
   const grace = new Map(); // client -> timer
   const controlTimes = new Map(); // client -> recent control times
+  const lastPlayed = new Map(); // client -> when it last told it was playing (for controllers)
   let listTimer = null;
   let lastList = '';
 
@@ -351,7 +355,10 @@ function createSessions({
     if (!st.shared) {
       for (const r of [...requests.values()]) if (r.sessionId === s.id) cancelRequest(r.id, { toJoiner: { reason: 'unshared' }, toHost: false });
     }
-    if (st.playing) s.pausedAt = 0;
+    if (st.playing) {
+      s.pausedAt = 0;
+      lastPlayed.set(client, now());
+    }
     else if (!was || was.playing || !s.pausedAt) s.pausedAt = now();
     if (s.members.length === 1 && !st.songId) {
       end(s, 'stopped');
@@ -499,12 +506,20 @@ function createSessions({
         if (from.guest) throw new SessionError(403, `A guest plays songs, not this server's playlists.`);
         return resolvePlaylist(from.profileId, a);
       case 'volume':
-        if (!s || !s.state || !s.state.allowVolume) throw new SessionError(403, 'The host does not let others change its volume.');
+        if (!from.alexa && (!s || !s.state || !s.state.allowVolume)) throw new SessionError(403, 'The host does not let others change its volume.');
         return { value: num(a.value, 0, 1) };
+      case 'volumeBy':
+        if (!from.alexa && (!s || !s.state || !s.state.allowVolume)) throw new SessionError(403, 'The host does not let others change its volume.');
+        return { delta: num(a.delta, -1, 1) };
       default:
         throw new SessionError(400, `"${text(action, 40)}" is not something a session can do.`);
     }
   }
+
+  /** Who pressed it, as the host is told: Alexa says so (5.5.0). */
+  const fromOut = (from) => ({
+    client: from.client || null, profileName: from.profileName || '', device: from.device || '', ...(from.alexa ? { alexa: true } : {}),
+  });
 
   function rateLimit(client) {
     const t = now();
@@ -517,7 +532,7 @@ function createSessions({
   function forward(s, action, args, from) {
     const host = hostOf(s);
     const sent = send(host.client, 'control', {
-      sessionId: s.id, action, args, from: { client: from.client || null, profileName: from.profileName || '', device: from.device || '' },
+      sessionId: s.id, action, args, from: fromOut(from),
     });
     if (!sent) throw new SessionError(409, 'The host is reconnecting. Try again in a moment.');
     return { sent: true };
@@ -594,9 +609,10 @@ function createSessions({
     if (sid) return controlSession(sid, action, args, from);
     if (!live.has(client)) throw new SessionError(404, 'That device is not connected.');
     const clean = cleanControl(action, args, from, null);
-    send(client, 'control', {
-      sessionId: null, action, args: clean, from: { client: null, profileName: from.profileName || '', device: from.device || '' },
+    const sent = send(client, 'control', {
+      sessionId: null, action, args: clean, from: fromOut({ ...from, client: null }),
     });
+    if (!sent) throw new SessionError(409, 'That device is reconnecting. Try again in a moment.');
     return { sent: true };
   }
 
@@ -759,14 +775,33 @@ function createSessions({
     };
   }
 
-  /** Every app connected, playing or not, for controllers. */
+  /**
+   * Every app connected, playing or not, for controllers: its profile, its
+   * session (and whether that plays), when it last played (0: not this run).
+   * Not flow-server doctor's probe, nor guests of other servers.
+   */
   function players() {
-    return live.clients().map((c) => {
+    return live.clients().filter((c) => !c.probe && !c.guest).map((c) => {
       const s = sessions.get(memberOf.get(c.client));
       return {
-        client: c.client, profileName: c.profileName || '', device: c.device || '', sessionId: s ? s.id : null, host: !!s && hostOf(s).client === c.client,
+        client: c.client,
+        profileId: c.profileId || null,
+        profileName: c.profileName || '',
+        device: c.device || '',
+        sessionId: s ? s.id : null,
+        host: !!s && hostOf(s).client === c.client,
+        playing: !!(s && s.state && s.state.playing),
+        lastPlayedAt: lastPlayed.get(c.client) || 0,
       };
     });
+  }
+
+  /** What the session of an app plays (its own, or the one it joined), or null. */
+  function playerState(client) {
+    const s = sessions.get(memberOf.get(client));
+    if (!s || !s.state) return null;
+    const h = hostOf(s);
+    return { ...stateNow(s), host: h.client === client, hostDevice: h.device || '', hostProfileName: h.profileName || '' };
   }
 
   /** Every session, shared or not, for the admins (as list() has them, with whether it is shared). */
@@ -857,7 +892,7 @@ function createSessions({
   }
 
   return {
-    handle, view, list, all, endById, players, controlSession, controlPlayer, stop, isMember, prepareSong, songArrived, songFileFor,
+    handle, view, list, all, endById, players, playerState, controlSession, controlPlayer, stop, isMember, prepareSong, songArrived, songFileFor,
   };
 }
 

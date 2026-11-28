@@ -377,7 +377,7 @@ function createRemote(env) {
   // the server knows profiles, whether it downloads songs itself and whether it
   // has Active Sessions (a live channel).
   const conn = {
-    base: '', token: '', via: '', name: '', address: '', profiles: false, downloads: false, downloadCheck: false, downloadQueue: false, downloadReview: false, downloadsLive: false, search: false, sessions: false, sessionRules: false, trim: false, admin: false, pin: false, statistics: false, radioStats: false, lyrics: false, ownLyrics: false, lyricsSync: false, smartPlaylists: false, playlistGroups: false, followedInGroups: false, sharedGroups: false, multiGroups: false, pair: false, radioRelay: false, collabPlaylists: false,
+    base: '', token: '', via: '', name: '', address: '', profiles: false, downloads: false, downloadCheck: false, downloadQueue: false, downloadReview: false, downloadsLive: false, search: false, sessions: false, sessionRules: false, trim: false, admin: false, pin: false, statistics: false, radioStats: false, lyrics: false, ownLyrics: false, lyricsSync: false, smartPlaylists: false, playlistGroups: false, followedInGroups: false, sharedGroups: false, multiGroups: false, pair: false, radioRelay: false, collabPlaylists: false, alexa: false,
   };
   const status = {
     state: 'off', // off | connecting | online | offline | password | error
@@ -503,6 +503,8 @@ function createRemote(env) {
       smartPlaylists: !!conn.smartPlaylists,
       // Collaborative playlists (5.4.0): the server keeps them; a profile is needed to own or join one.
       collabPlaylists: !!conn.collabPlaylists,
+      // Alexa (5.5.0): the server pairs Alexas with profiles (Settings > Flow Server).
+      alexa: status.state === 'online' && !!conn.alexa,
       // Playlist groups (4.5): the same, for a server from before.
       playlistGroups: !!conn.playlistGroups,
       // Followed playlists in groups too (4.5.1).
@@ -1125,6 +1127,8 @@ function createRemote(env) {
         const radioRelay = Array.isArray(hello.features) && hello.features.includes('radioRelay');
         // Collaborative playlists (5.4.0).
         const collabPlaylists = Array.isArray(hello.features) && hello.features.includes('collabPlaylists');
+        // Alexa (5.5.0): the server answers the Flow skill and pairs Alexas with profiles.
+        const alexa = Array.isArray(hello.features) && hello.features.includes('alexa');
         if (sync.radioFavs !== radioFavs) {
           sync.radioFavs = radioFavs;
           saveSync();
@@ -1132,7 +1136,7 @@ function createRemote(env) {
         if (profiles) token = await restoreProfile(base, token);
         if (gen !== generation) return false;
         Object.assign(conn, {
-          base, token, via, name: String(hello.name || 'Flow Server'), address, profiles, downloads, downloadCheck, downloadQueue, downloadReview, downloadsLive, search, sessions, sessionRules, trim, admin, pin, statistics, radioStats, lyrics, ownLyrics, lyricsSync, smartPlaylists, playlistGroups, followedInGroups, sharedGroups, multiGroups, pair, radioRelay, collabPlaylists,
+          base, token, via, name: String(hello.name || 'Flow Server'), address, profiles, downloads, downloadCheck, downloadQueue, downloadReview, downloadsLive, search, sessions, sessionRules, trim, admin, pin, statistics, radioStats, lyrics, ownLyrics, lyricsSync, smartPlaylists, playlistGroups, followedInGroups, sharedGroups, multiGroups, pair, radioRelay, collabPlaylists, alexa,
         });
         if (via === 'remote') lastHomeTry = Date.now();
         rememberAddress(via, address, hello.password);
@@ -3556,6 +3560,22 @@ function createRemote(env) {
     refreshView();
   }
 
+  // ---- Alexa (5.5.0, the server's alexa.js) ----
+
+  /**
+   * The signed-in profile's Alexas: 'status' (paired ones, a code waiting,
+   * whether Amazon can reach the server), 'pair' (a code to say to Alexa),
+   * 'unlink' ({ id } or { all: true }).
+   */
+  async function alexa(action, body) {
+    if (!active() || status.state !== 'online') throw new Error(tr('connection.notConnected', 'Flow is not connected to its server right now.'));
+    if (!conn.alexa) throw new Error(tr('connection.tooOld.alexa', 'This Flow Server is too old for Alexa. Update it to 5.5 first.'));
+    if (action === 'status') return call('/api/alexa');
+    if (action === 'pair') return call('/api/alexa/pair', { method: 'POST', json: {} });
+    if (action === 'unlink') return call('/api/alexa/unlink', { method: 'POST', json: body || {} });
+    throw new Error(`Unknown Alexa request: ${action}`);
+  }
+
   // ---- sharing by QR code (4.0, share.js) ----
 
   /**
@@ -4221,7 +4241,7 @@ function createRemote(env) {
     trimSong, trimmedHere, songPeaks, songLyrics, setSongLyrics, useOwnLyrics, useLyricsSync, useForgotLocal, lyricsOf, offlineIds, serverSongOf, serverId, newCutId,
     status: publicStatus, view: getView, command, syncNow, serverDownloads, setOffline, downloadSong, removeDownload, removeAllDownloads, removeDeviceSong, switchServer, forgetServer, pushNew, pushImport, deleteSong, localFileOf, songAudio, sessions, leaveSession,
     loadProfiles, loginProfile, createProfile, logoutProfile, renameProfile, changePin, deleteProfile,
-    admin, changeServerPassword, removeTracked, shareLink, connectLink,
+    admin, changeServerPassword, removeTracked, shareLink, connectLink, alexa,
     loadStatistics, loadShared, openShared,
   };
 }

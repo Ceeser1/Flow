@@ -3434,6 +3434,10 @@ connection.tooOld.admin
   en: This Flow Server is too old for Administration. Update it first.
   de: Dieser Flow Server ist zu alt für die Administration. Aktualisiere ihn erst.
 
+connection.tooOld.alexa
+  en: This Flow Server is too old for Alexa. Update it to 5.5 first.
+  de: Dieser Flow Server ist zu alt für Alexa. Aktualisiere ihn erst auf 5.5.
+
 connection.tooOld.playlistUpdates
   en: This Flow Server cannot check a playlist for updates yet: update it.
   de: Dieser Flow Server kann Playlists noch nicht auf Updates prüfen: Aktualisiere ihn.
@@ -7182,6 +7186,115 @@ qrShare.notFlow
 qrShare.connecting
   en: Connecting to {server}...
   de: Verbinden mit {server}...
+
+# ===== Alexa =====
+
+# Settings › Flow Server › Alexa (5.5.0): Flow by voice through an Echo or the Alexa app.
+
+settings.alexa.label
+  en: Alexa
+  de: Alexa
+
+settings.alexa.desc
+  en: Control Flow by voice through an Echo or the Alexa app: pause, skip, louder, play a playlist by its name. The Flow skill is set up once on your own Amazon account (see the Alexa guide), and the Flow Server must be reachable from the internet (level 3 or 4).
+  de: Steuere Flow per Sprache über einen Echo oder die Alexa-App: pausieren, überspringen, lauter, eine Playlist per Namen abspielen. Der Flow-Skill wird einmal in deinem eigenen Amazon-Konto eingerichtet (siehe Alexa-Anleitung), und der Flow Server muss aus dem Internet erreichbar sein (Stufe 3 oder 4).
+
+settings.alexa.connect
+  en: Connect Alexa
+  de: Alexa verbinden
+
+settings.alexa.state.none
+  en: No Alexa connected to this profile.
+  de: Keine Alexa mit diesem Profil verbunden.
+
+settings.alexa.state.connected
+  en.one: {count} Alexa connected to this profile.
+  en.other: {count} Alexas connected to this profile.
+  de.one: {count} Alexa mit diesem Profil verbunden.
+  de.other: {count} Alexas mit diesem Profil verbunden.
+
+settings.alexa.state.unreachable
+  en: Amazon cannot reach this Flow Server yet (level 3 or 4 needed).
+  de: Amazon erreicht diesen Flow Server noch nicht (Stufe 3 oder 4 nötig).
+
+settings.alexa.state.olderServer
+  en: Needs a Flow Server from version 5.5 on.
+  de: Braucht einen Flow Server ab Version 5.5.
+
+# The Connect Alexa popup
+
+alexa.title
+  en: Connect Alexa
+  de: Alexa verbinden
+
+alexa.unreachable
+  en: Amazon cannot reach this Flow Server: it is only reachable at home or through Tailscale. Alexa needs level 3 or 4 (an https address on the internet), chosen in the server's installer.
+  de: Amazon erreicht diesen Flow Server nicht: Er ist nur zu Hause oder über Tailscale erreichbar. Alexa braucht Stufe 3 oder 4 (eine https-Adresse im Internet), gewählt im Installer des Servers.
+
+alexa.code.say
+  en: Say this to your Echo or in the Alexa app:
+  de: Sag das zu deinem Echo oder in der Alexa-App:
+
+# What to say, with the code (Alexa understands it in the language the Echo is set to)
+alexa.code.phrase
+  en: "Alexa, tell Flow to connect {code}"
+  de: „Alexa, sag Flow verbinde {code}“
+
+alexa.code.once
+  en: The code works once, within 10 minutes. It connects that Alexa (or, where Alexa knows your voice, you) with the profile {profile}.
+  de: Der Code gilt einmal, innerhalb von 10 Minuten. Er verbindet diese Alexa (oder, wenn Alexa deine Stimme kennt, dich) mit dem Profil {profile}.
+
+alexa.code.new
+  en: New code
+  de: Neuer Code
+
+alexa.linked.heading
+  en: Connected
+  de: Verbunden
+
+alexa.linked.none
+  en: No Alexa is connected to this profile yet.
+  de: Noch keine Alexa mit diesem Profil verbunden.
+
+alexa.linked.item
+  en: An Alexa, connected on {date}
+  de: Eine Alexa, verbunden am {date}
+
+alexa.linked.itemVoice
+  en: Your voice on an Alexa, connected on {date}
+  de: Deine Stimme auf einer Alexa, verbunden am {date}
+
+alexa.linked.disconnect
+  en: Disconnect
+  de: Trennen
+
+alexa.linked.disconnectAll
+  en: Disconnect all
+  de: Alle trennen
+
+alexa.examples.heading
+  en: What you can say
+  de: Was du sagen kannst
+
+alexa.examples
+  en: "Alexa, tell Flow to pause" / "... to resume"\n"Alexa, tell Flow next song" / "... previous song"\n"Alexa, tell Flow louder" / "... quieter" / "... volume 40"\n"Alexa, tell Flow to play playlist Evening Mix"\n"Alexa, tell Flow to play my favourites" / "... all songs"\n"Alexa, tell Flow shuffle on" / "... repeat on"\n"Alexa, ask Flow what's playing"\n"Alexa, open Flow", then several commands one after another
+  de: „Alexa, sag Flow Pause“ / „... weiter“\n„Alexa, sag Flow nächster Song“ / „... vorheriger Song“\n„Alexa, sag Flow lauter“ / „... leiser“ / „... Lautstärke 40“\n„Alexa, sag Flow spiel Playlist Abendmix“\n„Alexa, sag Flow spiel meine Favoriten“ / „... alle Songs“\n„Alexa, sag Flow Zufallswiedergabe an“ / „... Wiederholen an“\n„Alexa, frag Flow was läuft“\n„Alexa, öffne Flow“, dann mehrere Befehle nacheinander
+
+alexa.endpoint.heading
+  en: For the skill's setup
+  de: Für die Einrichtung des Skills
+
+alexa.endpoint.desc
+  en: The endpoint to enter in the Alexa Developer Console (Endpoint, HTTPS, "My development endpoint has a certificate from a trusted certificate authority"):
+  de: Der Endpunkt für die Alexa Developer Console (Endpoint, HTTPS, „My development endpoint has a certificate from a trusted certificate authority“):
+
+alexa.endpoint.copy
+  en: Copy
+  de: Kopieren
+
+alexa.endpoint.copied
+  en: Endpoint copied
+  de: Endpunkt kopiert
 
 # ===== Output delay =====
 

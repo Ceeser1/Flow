@@ -1,0 +1,251 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "flow",
+      "intents": [
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": [
+            "hilfe",
+            "was kann ich sagen",
+            "was kannst du"
+          ]
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NavigateHomeIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.PauseIntent",
+          "samples": [
+            "pause",
+            "pausieren",
+            "pausiere",
+            "anhalten",
+            "halt an",
+            "musik pausieren",
+            "pausier die musik"
+          ]
+        },
+        {
+          "name": "AMAZON.ResumeIntent",
+          "samples": [
+            "weiter",
+            "weiterspielen",
+            "fortsetzen",
+            "mach weiter",
+            "spiel weiter",
+            "musik weiter"
+          ]
+        },
+        {
+          "name": "AMAZON.NextIntent",
+          "samples": [
+            "nächster song",
+            "nächstes lied",
+            "nächster titel",
+            "nächster",
+            "überspringen",
+            "überspring den song",
+            "skip",
+            "den nächsten song"
+          ]
+        },
+        {
+          "name": "AMAZON.PreviousIntent",
+          "samples": [
+            "vorheriger song",
+            "vorheriges lied",
+            "vorheriger titel",
+            "song davor",
+            "lied davor",
+            "zurück",
+            "einen song zurück"
+          ]
+        },
+        {
+          "name": "AMAZON.StartOverIntent",
+          "samples": [
+            "von vorne",
+            "nochmal von vorne",
+            "song von vorne",
+            "starte den song neu"
+          ]
+        },
+        {
+          "name": "AMAZON.ShuffleOnIntent",
+          "samples": [
+            "zufallswiedergabe an",
+            "zufallswiedergabe ein",
+            "shuffle an",
+            "zufällig abspielen",
+            "misch die songs"
+          ]
+        },
+        {
+          "name": "AMAZON.ShuffleOffIntent",
+          "samples": [
+            "zufallswiedergabe aus",
+            "shuffle aus",
+            "nicht mehr zufällig"
+          ]
+        },
+        {
+          "name": "AMAZON.LoopOnIntent",
+          "samples": [
+            "wiederholen an",
+            "wiederholung an",
+            "repeat an"
+          ]
+        },
+        {
+          "name": "AMAZON.LoopOffIntent",
+          "samples": [
+            "wiederholen aus",
+            "wiederholung aus",
+            "repeat aus"
+          ]
+        },
+        {
+          "name": "VolumeUpIntent",
+          "samples": [
+            "lauter",
+            "mach lauter",
+            "mach es lauter",
+            "mach mal lauter",
+            "etwas lauter",
+            "dreh auf",
+            "dreh lauter",
+            "lautstärke hoch",
+            "lautstärke rauf"
+          ]
+        },
+        {
+          "name": "VolumeDownIntent",
+          "samples": [
+            "leiser",
+            "mach leiser",
+            "mach es leiser",
+            "mach mal leiser",
+            "etwas leiser",
+            "dreh leiser",
+            "lautstärke runter",
+            "lautstärke niedriger"
+          ]
+        },
+        {
+          "name": "VolumeSetIntent",
+          "samples": [
+            "lautstärke {percent}",
+            "lautstärke auf {percent}",
+            "lautstärke {percent} prozent",
+            "lautstärke auf {percent} prozent",
+            "stell die lautstärke auf {percent}",
+            "stell die lautstärke auf {percent} prozent",
+            "setz die lautstärke auf {percent}",
+            "auf {percent} prozent"
+          ],
+          "slots": [
+            {
+              "name": "percent",
+              "type": "AMAZON.NUMBER"
+            }
+          ]
+        },
+        {
+          "name": "PlayPlaylistIntent",
+          "samples": [
+            "spiel playlist {playlist}",
+            "spiele playlist {playlist}",
+            "spiel die playlist {playlist}",
+            "spiele die playlist {playlist}",
+            "spiel meine playlist {playlist}",
+            "starte playlist {playlist}",
+            "starte die playlist {playlist}",
+            "spiel {playlist}",
+            "spiele {playlist}",
+            "leg {playlist} auf",
+            "playlist {playlist}"
+          ],
+          "slots": [
+            {
+              "name": "playlist",
+              "type": "AMAZON.SearchQuery"
+            }
+          ]
+        },
+        {
+          "name": "PlayAllIntent",
+          "samples": [
+            "spiel alle songs",
+            "spiele alle songs",
+            "spiel alle lieder",
+            "spiele alle lieder",
+            "spiel alles",
+            "spiele alles",
+            "alle songs"
+          ]
+        },
+        {
+          "name": "PlayFavouritesIntent",
+          "samples": [
+            "spiel meine favoriten",
+            "spiele meine favoriten",
+            "spiel favoriten",
+            "spiele favoriten",
+            "spiel meine lieblingssongs",
+            "meine favoriten"
+          ]
+        },
+        {
+          "name": "WhatsPlayingIntent",
+          "samples": [
+            "was läuft",
+            "was läuft gerade",
+            "was spielt gerade",
+            "was spielt",
+            "welcher song läuft",
+            "welches lied läuft",
+            "welcher song ist das",
+            "welches lied ist das",
+            "wie heißt der song",
+            "wie heißt das lied"
+          ]
+        },
+        {
+          "name": "PairIntent",
+          "samples": [
+            "verbinde {code}",
+            "verbinden {code}",
+            "verbinde mit {code}",
+            "verbinde mit code {code}",
+            "verbinde mich mit code {code}",
+            "code {code}",
+            "der code ist {code}",
+            "verbinde",
+            "{code}"
+          ],
+          "slots": [
+            {
+              "name": "code",
+              "type": "AMAZON.FOUR_DIGIT_NUMBER"
+            }
+          ]
+        }
+      ],
+      "types": []
+    }
+  }
+}
