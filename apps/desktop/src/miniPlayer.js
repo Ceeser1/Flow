@@ -180,6 +180,11 @@ function createMiniPlayer({
       minimizable: false,
       fullscreenable: false,
       skipTaskbar: true,
+      // Windows: a tool window, which the taskbar gives no button whatever happens. skipTaskbar
+      // alone is one call to the taskbar as the window is made, and a start with the computer
+      // (Open on PC Start) can come before the taskbar takes it: the Mini Player then had a
+      // button of its own there, lit while it had the focus and doing nothing when clicked.
+      ...(process.platform === 'win32' ? { type: 'toolbar' } : {}),
       alwaysOnTop: settings.get('miniOnTop'),
       show: false,
       title: 'Flow Mini Player',
