@@ -15,6 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const { fork, execFile } = require('child_process');
 const win = require('./windows');
+const toolTemp = require('@flow/core/toolTemp');
 
 const RESTART_AFTER = 5000;
 const DAY = 24 * 60 * 60 * 1000;
@@ -70,7 +71,12 @@ if (process.argv[2] === '--child') {
   const updateYtdlp = () => {
     const exe = path.join(win.userTools(home), 'yt-dlp.exe');
     if (!fs.existsSync(exe)) return;
-    execFile(exe, ['-U'], { timeout: 10 * 60 * 1000, windowsHide: true, env }, (err, stdout, stderr) => {
+    // A temp folder of its own, removed after: a -U that times out is killed,
+    // and would leave its unpacked copy in TEMP.
+    const temp = toolTemp.open();
+    const runEnv = temp.env ? toolTemp.envFor(temp.dir, env) : env;
+    execFile(exe, ['-U'], { timeout: 10 * 60 * 1000, windowsHide: true, env: runEnv }, (err, stdout, stderr) => {
+      temp.close();
       const text = `${stdout || ''}${stderr || ''}`.trim().split(/\r?\n/).pop();
       say(`yt-dlp update: ${text || (err ? err.message : 'done')}`);
     });

@@ -29,11 +29,12 @@ function appendCapped(tail, line) {
  * here) kills the whole process tree, since yt-dlp starts ffmpeg itself. On
  * Windows taskkill /T does that; elsewhere the tool gets its own process
  * group, which is killed as one. `options.lowPriority` runs it niced (the
- * server, so a download does not slow down streaming).
+ * server, so a download does not slow down streaming). `options.env` is the
+ * tool's environment (yt-dlp's own temp folder, see toolTemp.js).
  */
 function runProcess(exePath, args, onStdoutLine, cancelToken, onStderrLine, options = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(exePath, args, { windowsHide: true, detached: !WINDOWS });
+    const child = spawn(exePath, args, { windowsHide: true, detached: !WINDOWS, env: options.env || undefined });
     if (options.lowPriority && child.pid) {
       try {
         os.setPriority(child.pid, os.constants.priority.PRIORITY_LOW);

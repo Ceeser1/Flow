@@ -69,6 +69,7 @@ const fs = require('fs');
 const { PUBLIC_LEVEL, passwordProblem } = require('@flow/core/password');
 const { checkPassword, passwordEntry } = require('./config');
 const { KEEP } = require('@flow/core/backup');
+const toolTemp = require('@flow/core/toolTemp');
 
 // The uploads the admins see at most.
 const UPLOADS_SHOWN = 100;
@@ -104,14 +105,17 @@ function createAdminRoutes({
         }
       }
       const bin = tools && tools.ytdlp();
-      const ytdlp = !bin ? '' : await new Promise((resolve) => {
+      // In a temp folder of its own (toolTemp.js): one the timeout kills
+      // would leave its unpacked copy in TEMP.
+      const ytdlp = !bin ? '' : await toolTemp.withTemp((env) => new Promise((resolve) => {
         // A file that is no program throws at once: the overview still answers.
         try {
-          execFile(bin, ['--version'], { timeout: 15000 }, (err, out) => resolve(err ? '?' : String(out).trim().slice(0, 40)));
+          execFile(bin, ['--version'], { timeout: 15000, env: env || undefined },
+            (err, out) => resolve(err ? '?' : String(out).trim().slice(0, 40)));
         } catch {
           resolve('?');
         }
-      });
+      }));
       slow = { at: Date.now(), musicBytes, ytdlp };
       slowRun = null;
       return slow;

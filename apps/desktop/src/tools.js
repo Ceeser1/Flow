@@ -5,6 +5,7 @@ const path = require('path');
 const { execFile } = require('child_process');
 const paths = require('./paths');
 const settings = require('./settings');
+const toolTemp = require('@flow/core/toolTemp');
 
 function onPath(exeName) {
   for (const entry of (process.env.PATH || '').split(path.delimiter)) {
@@ -61,12 +62,14 @@ function findYtDlp() {
   return null;
 }
 
+// yt-dlp with a temp folder of its own (toolTemp.js): a run killed by the
+// timeout would otherwise leave its unpacked copy in TEMP.
 function run(exe, args, timeout = 60000) {
-  return new Promise((resolve) => {
-    execFile(exe, args, { windowsHide: true, timeout }, (err, stdout, stderr) => {
+  return toolTemp.withTemp((env) => new Promise((resolve) => {
+    execFile(exe, args, { windowsHide: true, timeout, env: env || undefined }, (err, stdout, stderr) => {
       resolve({ ok: !err, stdout: String(stdout || ''), stderr: String(stderr || '') });
     });
-  });
+  }));
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
