@@ -8,6 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
+const { spawnSync } = require('child_process');
 const toolTemp = require('../src/toolTemp');
 
 test('a run\'s environment: TMP, TEMP and TMPDIR are its folder, whatever case the old ones had, the rest kept', () => {
@@ -44,13 +45,25 @@ test('two runs at once each have their own folder', async () => {
   await b.close();
 });
 
-test('the sweep removes run folders older than an hour and leaves newer ones', async () => {
-  const old = toolTemp.open();
-  const fresh = toolTemp.open();
-  const hoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
-  fs.utimesSync(old.dir, hoursAgo, hoursAgo);
+/** A run folder as a Flow with process id `pid` made it, `hours` old. */
+function runFolder(pid, hours) {
+  const dir = path.join(toolTemp.baseDir(), `${pid}-${Math.random().toString(16).slice(2, 10)}`);
+  fs.mkdirSync(path.join(dir, '_MEI1'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '_MEI1', 'python3.dll'), 'x');
+  const then = new Date(Date.now() - hours * 60 * 60 * 1000);
+  fs.utimesSync(dir, then, then);
+  return dir;
+}
+
+test('the sweep removes old run folders of a Flow that is gone, never newer ones or those of a Flow still running', async () => {
+  // The id of a process that has ended.
+  const gone = spawnSync(process.execPath, ['-e', '0']).pid;
+  const left = runFolder(gone, 2);
+  const fresh = runFolder(gone, 0.5);
+  const ours = runFolder(process.pid, 2);
   await toolTemp.sweep();
-  assert.equal(fs.existsSync(old.dir), false);
-  assert.equal(fs.existsSync(fresh.dir), true);
-  await fresh.close();
+  assert.equal(fs.existsSync(left), false);
+  assert.equal(fs.existsSync(fresh), true);
+  assert.equal(fs.existsSync(ours), true);
+  for (const dir of [fresh, ours]) fs.rmSync(dir, { recursive: true, force: true });
 });

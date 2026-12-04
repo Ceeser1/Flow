@@ -8,7 +8,8 @@
 // its own inside Flow-yt-dlp in TEMP, which is removed once the run is over,
 // however it ended. Runs side by side (four searches at once) each remove
 // only their own. What a crash leaves is swept once it is an hour old, at the
-// first run of the next start.
+// first run of the next start, never while its Flow or a program still uses
+// it (see sweep).
 
 const fs = require('fs');
 const os = require('os');
@@ -32,7 +33,27 @@ async function removeDir(dir) {
   }
 }
 
-/** Removes the run folders older than an hour (what a crash left). */
+/** Whether the process with this id still runs (one of another user counts too). */
+function running(pid) {
+  if (pid === process.pid) return true;
+  if (!(pid > 0)) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err.code === 'EPERM';
+  }
+}
+
+/**
+ * Removes the run folders older than an hour (what a crash left). Several
+ * Flows share the folder (the app, a second copy of it, a Flow Server of the
+ * same user), so a folder is left alone while the Flow that made it (its name
+ * starts with that one's process id) still runs: a yt-dlp of it may still use
+ * it. On Linux a yt-dlp can even outlive its Flow. A folder is renamed before
+ * it is removed: Windows refuses that while a program still uses it, so a
+ * folder in use is never half deleted.
+ */
 async function sweep(maxAgeMs = STALE_MS, now = Date.now()) {
   const base = baseDir();
   let names;
@@ -45,9 +66,14 @@ async function sweep(maxAgeMs = STALE_MS, now = Date.now()) {
     const dir = path.join(base, name);
     try {
       const st = await fs.promises.stat(dir);
-      if (now - st.mtimeMs > maxAgeMs) await removeDir(dir);
+      if (now - st.mtimeMs <= maxAgeMs) continue;
+      const owner = /^(\d+)-[0-9a-f]+$/.exec(name);
+      if (owner && running(Number(owner[1]))) continue;
+      const gone = path.join(base, `gone-${crypto.randomBytes(4).toString('hex')}`);
+      await fs.promises.rename(dir, gone);
+      await removeDir(gone);
     } catch {
-      // Gone already.
+      // Gone already, or still in use: a later start tries again.
     }
   }
 }
