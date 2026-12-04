@@ -161,6 +161,12 @@ test('Open on PC Start on Linux: an autostart entry that runs Flow with --mini, 
   assert.equal(autostart.quoteExec('/usr/bin/flow'), '/usr/bin/flow');
 });
 
+test('Open on PC Start on Windows: an argument with a space keeps its quotes in the Run key', () => {
+  assert.equal(autostart.quoteWin('C:\\KI Programme\\Flow\\apps\\desktop'), '"C:\\KI Programme\\Flow\\apps\\desktop"');
+  assert.equal(autostart.quoteWin('--mini'), '--mini');
+  assert.equal(autostart.quoteWin('C:\\Flow'), 'C:\\Flow');
+});
+
 test('the tray icon\'s menu: Open Flow, Open Mini Player, a line, Quit Flow, each doing its own', () => {
   const done = [];
   const menu = tray.menuTemplate({
