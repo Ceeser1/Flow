@@ -10,7 +10,7 @@ const DEFAULT_PORT = 7878;
 
 /**
  * Whether an address typed without http:// or https:// means https: a
- * website's name ("ceeser.de/flow", "flow.example.com", with :443 or no
+ * website's name ("example.org/flow", "flow.example.com", with :443 or no
  * port), a server behind a proxy. The rest is a server reached straight at
  * home or on the tailnet, over plain http: an IP address, localhost, a name
  * without a dot, a home network's or Tailscale's name, any other port.
@@ -35,8 +35,8 @@ function completeAddress(address) {
 }
 
 /**
- * "192.168.0.63:7878", "192.168.0.63", "ceeser.de/flow" or a full link, as
- * "http://192.168.0.63:7878" or "https://ceeser.de/flow". Without http:// or
+ * "192.168.0.63:7878", "192.168.0.63", "example.org/flow" or a full link, as
+ * "http://192.168.0.63:7878" or "https://example.org/flow". Without http:// or
  * https://, a website's name is https and the rest plain http (meansHttps).
  * Plain http without a port means 7878; https without one means 443 (a proxy
  * in front of the server). A path is kept, for a server behind a proxy at

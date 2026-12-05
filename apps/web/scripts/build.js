@@ -7,7 +7,7 @@
 // What differs from the phone's page (apps/android/scripts/build-web.js):
 // the page is served from a folder of a website, not the root of an app, so
 // the renderer's ../images become images/; and a website may keep scripts
-// and styles cached for long (ceeser.de: 30 days), so every address of one
+// and styles cached for long (often 30 days), so every address of one
 // gets ?v=<this build> and a new build is loaded at once.
 const fs = require('fs');
 const path = require('path');

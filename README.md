@@ -73,7 +73,7 @@ Flow is made for private use.
 - **Weekly backups**
 - **Alexa**: "Alexa, tell Flow to play playlist Evening Mix", "... to play the
   song In the End", louder, next song, what's playing (a skill on your own Amazon account; the server must be
-  reachable over the internet, see [alexa-skill](alexa-skill/README.md))
+  reachable over the internet, see [how_to_setup_alexa.md](alexa-skill/how_to_setup_alexa.md))
 
 ### Jam sessions
 - Listen **together** with other devices on the same server

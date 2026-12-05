@@ -3,7 +3,7 @@
 // Settings > Flow Server > Alexa (5.5.0): the signed-in profile's paired
 // Alexas, and Connect Alexa's popup with the code to say ("Alexa, sag Flow
 // verbinde 4821"), the Alexas paired with their Disconnect, and the skill's
-// endpoint for its setup. The server does the rest (its alexa.js); a part of
+// setup in short steps with the endpoint (how_to_setup_alexa.md has it all). The server does the rest (its alexa.js); a part of
 // SettingsPanel (settingsPanel.js).
 
 extend(SettingsPanel, {
@@ -57,9 +57,10 @@ extend(SettingsPanel, {
   _showAlexaState(status) {
     if (!this._alexaState) return;
     const n = status.links.length;
-    let text = n ? T('settings.alexa.state.connected', { count: n }) : T('settings.alexa.state.none');
-    if (!status.reachable) text += ` ${T('settings.alexa.state.unreachable')}`;
-    this._alexaState.textContent = text;
+    // Paired: green, like the server's "Connected to ...", so it is not overlooked.
+    clear(this._alexaState);
+    this._alexaState.appendChild(n ? h('span.alexa-state__on', T('settings.alexa.state.connected', { count: n })) : document.createTextNode(T('settings.alexa.state.none')));
+    if (!status.reachable) this._alexaState.appendChild(document.createTextNode(` ${T('settings.alexa.state.unreachable')}`));
   },
 
   /** Connect Alexa's popup: a code at once, the Alexas paired, the endpoint. */
@@ -123,6 +124,11 @@ extend(SettingsPanel, {
       onclick: () => navigator.clipboard.writeText(status.endpoint).then(() => toast(T('alexa.endpoint.copied'), 'success'), () => toast(T('qrShare.notCopied'), 'error')),
     }, T('alexa.endpoint.copy')) : null;
     const examples = T('alexa.examples').split('\n');
+    // How to set up the skill, roughly: the guide has the details. Under step 3
+    // the endpoint's form only: the server's real address is never shown (Copy
+    // puts it on the clipboard without showing it).
+    const steps = T('alexa.setup.steps').split('\n').map((step, i) => h('li', step,
+      i === 2 ? h('div.alexa__endpoint', h('code', T('alexa.setup.endpoint')), copy) : null));
     const modal = Modal.open({
       title: T('alexa.title'),
       className: 'modal--small.modal--alexa',
@@ -137,9 +143,9 @@ extend(SettingsPanel, {
         list,
         h('h3.alexa__heading', T('alexa.examples.heading')),
         h('ul.alexa__examples', examples.map((e) => h('li', e))),
-        status.endpoint ? h('h3.alexa__heading', T('alexa.endpoint.heading')) : null,
-        status.endpoint ? h('p.settings__note', T('alexa.endpoint.desc')) : null,
-        status.endpoint ? h('div.alexa__endpoint', h('code', status.endpoint), copy) : null,
+        h('h3.alexa__heading', T('alexa.setup.heading')),
+        h('p.settings__note', T('alexa.setup.guide')),
+        h('ol.alexa__steps', steps),
       ],
       buttons: [{ label: T('common.close'), kind: 'primary' }],
       onClose: () => {

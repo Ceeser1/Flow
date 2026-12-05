@@ -318,7 +318,7 @@
 
   /**
    * A Flow Server's address as typed, with https:// in front where it means
-   * https: a website's name ("ceeser.de/flow"). A server at home or on the
+   * https: a website's name ("example.org/flow"). A server at home or on the
    * tailnet (an IP address, localhost, a name without a dot, .local, .lan,
    * .ts.net, a port other than 443) stays as typed: plain http. The same
    * rule as @flow/core/address meansHttps (test/renderer.test.js checks).

@@ -114,7 +114,11 @@
 .alexa__links { display: flex; flex-direction: column; gap: 6px; }
 .alexa__link { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .alexa__examples { margin: 0; padding-left: 18px; color: var(--text-dim); line-height: 1.6; }
+.alexa__steps { margin: 0; padding-left: 20px; color: var(--text-dim); line-height: 1.5; }
+.alexa__steps li + li { margin-top: 4px; }
+.alexa__steps .alexa__endpoint { margin-top: 4px; color: var(--text); }
 .alexa__endpoint { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.alexa-state__on { color: var(--green); }
 .alexa__endpoint code { word-break: break-all; user-select: text; }
 
 /* ---- a smart playlist's rules (rulesEditor.js) ---- */

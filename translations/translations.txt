@@ -7214,8 +7214,8 @@ settings.alexa.label
   de: Alexa
 
 settings.alexa.desc
-  en: Control Flow by voice through an Echo or the Alexa app: pause, skip, louder, play a playlist by its name. The Flow skill is set up once on your own Amazon account (see the Alexa guide), and the Flow Server must be reachable from the internet (level 3 or 4).
-  de: Steuere Flow per Sprache über einen Echo oder die Alexa-App: pausieren, überspringen, lauter, eine Playlist per Namen abspielen. Der Flow-Skill wird einmal in deinem eigenen Amazon-Konto eingerichtet (siehe Alexa-Anleitung), und der Flow Server muss aus dem Internet erreichbar sein (Stufe 3 oder 4).
+  en: Control Flow by voice using Alexa. You need to set up the Flow skill once on your own Amazon account (see the Alexa guide). The Flow Server must be reachable from the internet (level 3 or 4).
+  de: Steuere Flow per Sprache mit Alexa. Du musst den Flow-Skill einmal in deinem eigenen Amazon-Konto einrichten (siehe Alexa-Anleitung). Der Flow Server muss aus dem Internet erreichbar sein (Stufe 3 oder 4).
 
 settings.alexa.connect
   en: Connect Alexa
@@ -7298,13 +7298,23 @@ alexa.examples
   en: "Alexa, tell Flow to pause" / "... to resume"\n"Alexa, tell Flow next song" / "... previous song"\n"Alexa, tell Flow louder" / "... quieter" / "... volume 40"\n"Alexa, tell Flow to play playlist Evening Mix"\n"Alexa, tell Flow to play the song In the End"\n"Alexa, tell Flow to play my favourites" / "... all songs"\n"Alexa, tell Flow shuffle on" / "... repeat on"\n"Alexa, ask Flow what's playing"\n"Alexa, open Flow", then several commands one after another
   de: „Alexa, sag Flow Pause“ / „... weiter“\n„Alexa, sag Flow nächster Song“ / „... vorheriger Song“\n„Alexa, sag Flow lauter“ / „... leiser“ / „... Lautstärke 40“\n„Alexa, sag Flow spiel Playlist Abendmix“\n„Alexa, sag Flow spiel das Lied In the End“\n„Alexa, sag Flow spiel meine Favoriten“ / „... alle Songs“\n„Alexa, sag Flow Zufallswiedergabe an“ / „... Wiederholen an“\n„Alexa, frag Flow was läuft“\n„Alexa, öffne Flow“, dann mehrere Befehle nacheinander
 
-alexa.endpoint.heading
-  en: For the skill's setup
-  de: Für die Einrichtung des Skills
+alexa.setup.heading
+  en: How to set up your Alexa skill
+  de: So richtest du deinen Alexa-Skill ein
 
-alexa.endpoint.desc
-  en: The endpoint to enter in the Alexa Developer Console (Endpoint, HTTPS, "My development endpoint has a certificate from a trusted certificate authority"):
-  de: Der Endpunkt für die Alexa Developer Console (Endpoint, HTTPS, „My development endpoint has a certificate from a trusted certificate authority“):
+alexa.setup.guide
+  en: Read the how_to_setup_alexa.md for detailed instructions.
+  de: Lies how_to_setup_alexa.md für die ausführliche Anleitung.
+
+# The steps, one per line; the endpoint is shown under the third
+alexa.setup.steps
+  en: Sign in to the Alexa Developer Console (developer.amazon.com) with the Amazon account your Echo uses and create a skill: name Flow, model Custom, hosting "Provision your own", "Start from Scratch".\nBuild > Interaction Model > JSON Editor: load de-DE.json or en-US.json from Flow's alexa-skill folder, then Save and Build skill.\nBuild > Endpoint: choose HTTPS, enter this server's endpoint and pick "My development endpoint has a certificate from a trusted certificate authority".\nTest tab: set skill testing to Development.\nSay the code above to your Echo or in the Alexa app to connect this profile.
+  de: Melde dich in der Alexa Developer Console (developer.amazon.com) mit dem Amazon-Konto deines Echos an und erstelle einen Skill: Name Flow, Modell Custom, Hosting „Provision your own“, „Start from Scratch“.\nBuild > Interaction Model > JSON Editor: lade de-DE.json oder en-US.json aus Flows Ordner alexa-skill, dann Save und Build skill.\nBuild > Endpoint: wähle HTTPS, trag den Endpunkt dieses Servers ein und wähle „My development endpoint has a certificate from a trusted certificate authority“.\nTab Test: stell das Testen des Skills auf Development.\nSag den Code oben zu deinem Echo oder in der Alexa-App, um dieses Profil zu verbinden.
+
+# Under step 3: the endpoint's form, never the server's real address
+alexa.setup.endpoint
+  en: https://<your server's address>/api/alexa
+  de: https://<Adresse deines Servers>/api/alexa
 
 alexa.endpoint.copy
   en: Copy
