@@ -13,7 +13,7 @@
 // disconnected in the app. The skill's id is learned at the first pairing, and
 // requests for any other skill are refused from then on (forgotten again once
 // no Alexa is paired). Pairing lets Alexa control the profile's players and
-// start its playlists by name, nothing more.
+// start its playlists by name, or a song of its library by title, nothing more.
 //
 // Which player: the profile's apps connected now (sessions.players()): one
 // playing, else the one that played last, else any. Commands go through
@@ -53,7 +53,7 @@ const TEXTS = {
     launch: 'Flow is listening. Say for example: play playlist Evening Mix, louder, or what\'s playing.',
     launchReprompt: 'What should Flow do?',
     more: 'Anything else?',
-    help: 'You can say: pause, resume, next, previous, louder, quieter, volume 40, play playlist and its name, play my favourites, shuffle on, or what\'s playing. Always name Flow, for example: Alexa, tell Flow to play the next song.',
+    help: 'You can say: pause, resume, next, previous, louder, quieter, volume 40, play playlist and its name, play song and its title, play my favourites, shuffle on, or what\'s playing. Always name Flow, for example: Alexa, tell Flow to play the next song.',
     fallback: 'I didn\'t get that. Say for example: Alexa, tell Flow next song.',
     bye: 'Bye.',
     notLinked: 'This Alexa is not connected to Flow yet. In Flow, open Settings, Flow Server, and press Connect Alexa. Then say: Alexa, tell Flow to connect, and the code.',
@@ -79,9 +79,12 @@ const TEXTS = {
     repeatOn: 'Repeat on.',
     repeatOff: 'Repeat off.',
     playing: 'Playing {name}.',
+    playingSong: 'Playing {title} by {artist}.',
     onDevice: ' On {device}.',
     noPlaylist: 'I found no playlist called {query}.',
     whichPlaylist: 'Which playlist? Say for example: play playlist Evening Mix.',
+    noSong: 'I found no song called {query}.',
+    whichSong: 'Which song? Say for example: play the song In the End.',
     nowPlaying: '{title} by {artist}.',
     nowPlayingTitle: '{title}.',
     nowPaused: 'Paused: ',
@@ -94,7 +97,7 @@ const TEXTS = {
     launch: 'Flow hört zu. Sag zum Beispiel: spiel Playlist Abendmix, lauter, oder was läuft gerade.',
     launchReprompt: 'Was soll Flow tun?',
     more: 'Noch etwas?',
-    help: 'Du kannst sagen: Pause, weiter, nächster Song, vorheriger Song, lauter, leiser, Lautstärke 40, spiel Playlist und ihren Namen, spiel meine Favoriten, Zufallswiedergabe an, oder was läuft gerade. Sag dabei immer Flow, zum Beispiel: Alexa, sag Flow nächster Song.',
+    help: 'Du kannst sagen: Pause, weiter, nächster Song, vorheriger Song, lauter, leiser, Lautstärke 40, spiel Playlist und ihren Namen, spiel Song und seinen Titel, spiel meine Favoriten, Zufallswiedergabe an, oder was läuft gerade. Sag dabei immer Flow, zum Beispiel: Alexa, sag Flow nächster Song.',
     fallback: 'Das habe ich nicht verstanden. Sag zum Beispiel: Alexa, sag Flow nächster Song.',
     bye: 'Tschüss.',
     notLinked: 'Diese Alexa ist noch nicht mit Flow verbunden. Öffne in Flow die Einstellungen, Flow Server, und tippe auf Alexa verbinden. Sag dann: Alexa, sag Flow verbinde, und den Code.',
@@ -120,9 +123,12 @@ const TEXTS = {
     repeatOn: 'Wiederholen an.',
     repeatOff: 'Wiederholen aus.',
     playing: 'Spiele {name}.',
+    playingSong: 'Spiele {title} von {artist}.',
     onDevice: ' Auf {device}.',
     noPlaylist: 'Ich habe keine Playlist {query} gefunden.',
     whichPlaylist: 'Welche Playlist? Sag zum Beispiel: spiel Playlist Abendmix.',
+    noSong: 'Ich habe keinen Song {query} gefunden.',
+    whichSong: 'Welcher Song? Sag zum Beispiel: spiel den Song In the End.',
     nowPlaying: '{title} von {artist}.',
     nowPlayingTitle: '{title}.',
     nowPaused: 'Pausiert: ',
@@ -183,7 +189,11 @@ function likeness(a, b) {
   const [short, long] = sa.length <= sb.length ? [sa, sb] : [sb, sa];
   // One inside the other ("abend" in "abendmix"): good, the closer in length the better.
   if (short.length >= 3 && long.includes(short)) return 0.75 + 0.2 * (short.length / long.length);
-  return 1 - editDistance(sa, sb) / Math.max(sa.length, sb.length);
+  // Lengths this far apart can't reach a match: the bound, without the costly distance
+  // (a song is looked for among thousands).
+  const bound = short.length / long.length;
+  if (bound < MATCH_AT) return bound;
+  return 1 - editDistance(sa, sb) / long.length;
 }
 
 const MATCH_AT = 0.7;
@@ -208,10 +218,59 @@ function findPlaylist(query, lists) {
   return best && best.score >= MATCH_AT ? { id: best.p.id, name: best.p.name } : null;
 }
 
+// ---- finding a song by what was said ----
+
+// "song In the End", "das Lied ...", "den Titel ...": a song meant, not a playlist (what
+// follows is its title). The words Alexa may leave in the playlist's slot.
+const SONG_LEAD = /^\s*(?:(?:den|das|the)\s+)?(?:song|lied|titel|title|track)\s+(\S.*)$/i;
+
+/** What was said after "song" / "Lied" / "Titel", or null when it doesn't start with one. */
+function songAsked(said) {
+  const m = SONG_LEAD.exec(String(said || ''));
+  return m ? m[1].trim() : null;
+}
+
+/**
+ * The song meant by what was said (`query`), of `songs` ([{ id, title, artist,
+ * mix }], the first one wins a tie: All Songs' order, the newest first): the
+ * song or null. The title alone, with its mix, or with its artist: "In the
+ * End von Linkin Park", "in the end by linkin park", "linkin park in the end".
+ * A title that has "von" / "by" in it is still found whole.
+ */
+function findSong(query, songs) {
+  const q = normalize(query);
+  if (!q) return null;
+  const words = q.split(' ');
+  const splits = [];
+  words.forEach((w, i) => {
+    if ((w === 'von' || w === 'by') && i > 0 && i < words.length - 1) splits.push([words.slice(0, i).join(' '), words.slice(i + 1).join(' ')]);
+  });
+  let best = null;
+  for (const s of songs) {
+    const t = normalize(s.title);
+    if (!t) continue;
+    const tm = s.mix ? normalize(`${s.title} ${s.mix}`) : '';
+    const titleLike = (x) => Math.max(likeness(x, t), tm ? likeness(x, tm) : 0);
+    let score = titleLike(q);
+    const a = normalize(s.artist);
+    if (a) {
+      score = Math.max(score, likeness(q, `${t} ${a}`), likeness(q, `${a} ${t}`));
+      // The artist named and right: before a song of the same title by someone else.
+      for (const [qt, qa] of splits) {
+        const lt = titleLike(qt);
+        const la = likeness(qa, a);
+        if (lt >= MATCH_AT && la >= MATCH_AT) score = Math.max(score, (lt + la) / 2 + 0.01);
+      }
+    }
+    if (!best || score > best.score) best = { score, s };
+  }
+  return best && best.score >= MATCH_AT ? best.s : null;
+}
+
 // ---- the module ----
 
 /**
- * opts: { config, sessions, library ({ playlists(profileId) }), log, verify
+ * opts: { config, sessions, library ({ playlists(profileId), allSongs(profileId) }), log, verify
  * (left out: Amazon's signature check), now }.
  */
 function createAlexa({
@@ -368,7 +427,7 @@ function createAlexa({
       return { text: say(lang, 'failed', { reason: err.message }) };
     }
     const text = typeof done === 'function' ? done(player) : say(lang, done);
-    return { text: count > 1 && action === 'playPlaylist' ? text + say(lang, 'onDevice', { device: player.device || 'Flow' }) : text };
+    return { text: count > 1 && (action === 'playPlaylist' || action === 'playSong') ? text + say(lang, 'onDevice', { device: player.device || 'Flow' }) : text };
   }
 
   function whatsPlaying(lang, link) {
@@ -382,8 +441,31 @@ function createAlexa({
     return { text };
   }
 
+  /**
+   * A song of the profile's library, by its title (and artist): it plays, and All
+   * Songs on from there, as a click on it in All Songs does. Null when none is
+   * found and `quiet` (the caller tries a playlist then).
+   */
+  function playSong(lang, link, query, { quiet = false } = {}) {
+    if (!String(query || '').trim()) return quiet ? null : { text: say(lang, 'whichSong'), ask: true };
+    const all = library.allSongs(link.profileId || null);
+    const song = findSong(query, all.songs);
+    if (!song) return quiet ? null : { text: say(lang, 'noSong', { query }) };
+    const title = song.title || query;
+    return command(lang, link, 'playSong', {
+      songId: song.id, ids: all.songs.map((s) => s.id), contextName: all.name, contextId: all.id,
+    }, () => (song.artist ? say(lang, 'playingSong', { title, artist: song.artist }) : say(lang, 'playing', { name: title })));
+  }
+
   function playPlaylist(lang, link, query) {
     if (!String(query || '').trim()) return { text: say(lang, 'whichPlaylist'), ask: true };
+    // "Spiel Lied ...": Alexa can hand a song asked for to the playlists (their "spiel
+    // {playlist}" takes anything); a song by that title plays, else a playlist of that name.
+    const songQuery = songAsked(query);
+    if (songQuery) {
+      const asSong = playSong(lang, link, songQuery, { quiet: true });
+      if (asSong) return asSong;
+    }
     const found = findPlaylist(query, library.playlists(link.profileId || null));
     if (!found) return { text: say(lang, 'noPlaylist', { query }) };
     const name = found.all ? say(lang, 'allSongs') : found.favourites ? say(lang, 'favourites') : found.name;
@@ -460,6 +542,8 @@ function createAlexa({
       }
       case 'PlayPlaylistIntent':
         return answer(playPlaylist(lang, link, slot(intent, 'playlist')));
+      case 'PlaySongIntent':
+        return answer(playSong(lang, link, slot(intent, 'song')));
       case 'PlayAllIntent':
         return answer(command(lang, link, 'playPlaylist', { playlistId: ALL_SONGS_ID }, () => say(lang, 'playing', { name: say(lang, 'allSongs') })));
       case 'PlayFavouritesIntent':
@@ -509,5 +593,5 @@ function createAlexa({
 }
 
 module.exports = {
-  createAlexa, findPlaylist, normalize, AlexaError, TEXTS,
+  createAlexa, findPlaylist, findSong, songAsked, normalize, AlexaError, TEXTS,
 };

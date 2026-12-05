@@ -1,7 +1,7 @@
 {
   "interactionModel": {
     "languageModel": {
-      "invocationName": "flow",
+      "invocationName": "flo",
       "intents": [
         {
           "name": "AMAZON.CancelIntent",
@@ -189,6 +189,31 @@
           "slots": [
             {
               "name": "playlist",
+              "type": "AMAZON.SearchQuery"
+            }
+          ]
+        },
+        {
+          "name": "PlaySongIntent",
+          "samples": [
+            "play song {song}",
+            "play the song {song}",
+            "play title {song}",
+            "play the title {song}",
+            "play track {song}",
+            "play the track {song}",
+            "to play song {song}",
+            "to play the song {song}",
+            "to play title {song}",
+            "to play the title {song}",
+            "to play track {song}",
+            "to play the track {song}",
+            "start the song {song}",
+            "to start the song {song}"
+          ],
+          "slots": [
+            {
+              "name": "song",
               "type": "AMAZON.SearchQuery"
             }
           ]

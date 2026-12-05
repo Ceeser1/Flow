@@ -7295,8 +7295,8 @@ alexa.examples.heading
   de: Was du sagen kannst
 
 alexa.examples
-  en: "Alexa, tell Flow to pause" / "... to resume"\n"Alexa, tell Flow next song" / "... previous song"\n"Alexa, tell Flow louder" / "... quieter" / "... volume 40"\n"Alexa, tell Flow to play playlist Evening Mix"\n"Alexa, tell Flow to play my favourites" / "... all songs"\n"Alexa, tell Flow shuffle on" / "... repeat on"\n"Alexa, ask Flow what's playing"\n"Alexa, open Flow", then several commands one after another
-  de: „Alexa, sag Flow Pause“ / „... weiter“\n„Alexa, sag Flow nächster Song“ / „... vorheriger Song“\n„Alexa, sag Flow lauter“ / „... leiser“ / „... Lautstärke 40“\n„Alexa, sag Flow spiel Playlist Abendmix“\n„Alexa, sag Flow spiel meine Favoriten“ / „... alle Songs“\n„Alexa, sag Flow Zufallswiedergabe an“ / „... Wiederholen an“\n„Alexa, frag Flow was läuft“\n„Alexa, öffne Flow“, dann mehrere Befehle nacheinander
+  en: "Alexa, tell Flow to pause" / "... to resume"\n"Alexa, tell Flow next song" / "... previous song"\n"Alexa, tell Flow louder" / "... quieter" / "... volume 40"\n"Alexa, tell Flow to play playlist Evening Mix"\n"Alexa, tell Flow to play the song In the End"\n"Alexa, tell Flow to play my favourites" / "... all songs"\n"Alexa, tell Flow shuffle on" / "... repeat on"\n"Alexa, ask Flow what's playing"\n"Alexa, open Flow", then several commands one after another
+  de: „Alexa, sag Flow Pause“ / „... weiter“\n„Alexa, sag Flow nächster Song“ / „... vorheriger Song“\n„Alexa, sag Flow lauter“ / „... leiser“ / „... Lautstärke 40“\n„Alexa, sag Flow spiel Playlist Abendmix“\n„Alexa, sag Flow spiel das Lied In the End“\n„Alexa, sag Flow spiel meine Favoriten“ / „... alle Songs“\n„Alexa, sag Flow Zufallswiedergabe an“ / „... Wiederholen an“\n„Alexa, frag Flow was läuft“\n„Alexa, öffne Flow“, dann mehrere Befehle nacheinander
 
 alexa.endpoint.heading
   en: For the skill's setup

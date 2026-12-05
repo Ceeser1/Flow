@@ -233,6 +233,14 @@ function sessionLibrary(library) {
       }
       return out;
     },
+    /** The profile's All Songs, the newest first, for a song asked for by its title (Alexa). */
+    allSongs(profileId) {
+      const v = library.snapshot(profileId && library.profileIds().includes(profileId) ? profileId : null);
+      const songs = v.songs.slice().sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0)).map((s) => ({
+        id: s.id, title: String(s.title || ''), artist: String(s.artist || ''), mix: String(s.mix || ''),
+      }));
+      return { id: model.ALL_SONGS_ID, name: model.ALL_SONGS_NAME, songs };
+    },
   };
 }
 

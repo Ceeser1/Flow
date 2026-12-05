@@ -833,7 +833,10 @@ What Alexa can do once an Alexa user (or a voice Alexa recognises) is paired
 with a profile: pause, resume, stop, next, previous, start over, shuffle and
 repeat on/off, louder/quieter (`alexa.volumeStep` points in `server.json`,
 10 at first), volume to a percent, play a playlist by its name (roughly
-matched; the profile's own first), All Songs, Favourites, and what's playing.
+matched; the profile's own first), a song of the profile's library by its
+title, optionally with its artist (`PlaySongIntent`, slot `song`; roughly
+matched, the newest first on a tie; sent as `playSong` with All Songs as the
+list and `contextId` `all`), All Songs, Favourites, and what's playing.
 The commands go to the profile's app that plays, else the one that played
 last, else any connected (`control` with `from.alexa`).
 

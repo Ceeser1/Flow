@@ -12,7 +12,9 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { createVerifier, certUrlOk } = require('../src/alexaVerify');
-const { findPlaylist, normalize } = require('../src/alexa');
+const {
+  findPlaylist, findSong, songAsked, normalize,
+} = require('../src/alexa');
 const { startServer } = require('../src/server');
 const { connect } = require('../testing/liveClient');
 
@@ -126,6 +128,36 @@ test('a playlist is found by what was said, roughly', () => {
   assert.equal(findPlaylist('meine favoriten', lists).id, 'favourites');
   assert.equal(findPlaylist('jazz', lists), null);
   assert.equal(findPlaylist('', lists), null);
+});
+
+test('a song is found by its title, with or without its artist', () => {
+  const songs = [
+    { id: 'n1', title: 'In the End', artist: 'Some Cover Band', mix: '' },
+    { id: 'n2', title: 'In the End', artist: 'Linkin Park', mix: 'Remastered' },
+    { id: 'n3', title: 'Numb', artist: 'Linkin Park', mix: '' },
+    { id: 'n4', title: 'Lied von der Erde', artist: 'Gustav Mahler', mix: '' },
+    { id: 'n5', title: 'Teardrop', artist: 'Massive Attack', mix: '' },
+    { id: 'n6', title: 'Don\'t Stop Me Now', artist: 'Queen', mix: '' },
+  ];
+  assert.equal(findSong('in the end', songs).id, 'n1', 'the same title: the first (newest) one');
+  assert.equal(findSong('in the end von linkin park', songs).id, 'n2', 'the artist named decides');
+  assert.equal(findSong('in the end by linkin park', songs).id, 'n2');
+  assert.equal(findSong('linkin park in the end', songs).id, 'n2');
+  assert.equal(findSong('in the end remastered', songs).id, 'n2', 'with its mix');
+  assert.equal(findSong('lied von der erde', songs).id, 'n4', 'a title with "von" in it');
+  assert.equal(findSong('tear drop', songs).id, 'n5');
+  assert.equal(findSong('dont stop me now', songs).id, 'n6');
+  assert.equal(findSong('numm', songs).id, 'n3', 'roughly');
+  assert.equal(findSong('bohemian rhapsody', songs), null);
+  assert.equal(findSong('', songs), null);
+
+  assert.equal(songAsked('Lied Numb'), 'Numb');
+  assert.equal(songAsked('das lied Numb'), 'Numb');
+  assert.equal(songAsked('den Song In the End'), 'In the End');
+  assert.equal(songAsked('Titel Teardrop'), 'Teardrop');
+  assert.equal(songAsked('the song Numb'), 'Numb');
+  assert.equal(songAsked('Abendmix'), null);
+  assert.equal(songAsked('Songs der Woche'), null);
 });
 
 // ---- over HTTP ----
@@ -243,6 +275,23 @@ test('over HTTP: pairing once, then the commands reach the app that plays', asyn
     assert.deepEqual(c.args.ids, ['s1']);
     r = await ask(base, alexaBody(intent('PlayPlaylistIntent', { playlist: 'jazz' })));
     assert.equal(r.text, 'Ich habe keine Playlist jazz gefunden.');
+
+    // A song by its title: it plays, and All Songs on from there.
+    r = await ask(base, alexaBody(intent('PlaySongIntent', { song: 'teardrop von massive attack' })));
+    assert.equal(r.text, 'Spiele Teardrop von Massive Attack. Auf Ceeser-PC.');
+    c = await pc.next('control');
+    assert.equal(c.action, 'playSong');
+    assert.deepEqual([c.args.songId, c.args.ids, c.args.contextId], ['s1', ['s1'], 'all']);
+    r = await ask(base, alexaBody(intent('PlaySongIntent', { song: 'bohemian rhapsody' }), { locale: 'en-US' }));
+    assert.equal(r.text, 'I found no song called bohemian rhapsody.');
+    r = await ask(base, alexaBody(intent('PlaySongIntent')));
+    assert.match(r.text, /Welcher Song/);
+    assert.equal(r.json.response.shouldEndSession, false);
+    // Alexa handing "spiel Lied Teardrop" to the playlists: still the song.
+    r = await ask(base, alexaBody(intent('PlayPlaylistIntent', { playlist: 'Lied Teardrop' })));
+    assert.equal(r.text, 'Spiele Teardrop von Massive Attack. Auf Ceeser-PC.');
+    assert.equal((await pc.next('control')).action, 'playSong');
+
     r = await ask(base, alexaBody(intent('PlayAllIntent'), { locale: 'en-GB' }));
     assert.equal(r.text, 'Playing All Songs. On Ceeser-PC.');
     assert.equal((await pc.next('control')).args.contextId, 'all');

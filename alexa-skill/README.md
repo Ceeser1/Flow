@@ -21,7 +21,7 @@ An Echo isn't needed. The Alexa app on a phone works the same way, and so does t
    - Experience: *Other*, Model: **Custom**, Hosting: **Provision your own**
    - Template: **Start from Scratch**
 3. **Build > Interaction Model > JSON Editor**: drop in `interactionModels/de-DE.json` (or `en-US.json`) from this folder, then **Save** and **Build skill**.
-   - The invocation name is `flow`. If the console refuses one word, change it to `flow player` in the JSON (both files) and say "Flow Player" instead of "Flow" below.
+   - The invocation name is `flo`, spelled that way on purpose: you still say "Flow", but Alexa writes what it hears as "Flo" about half the time, and an invocation name `flow` then misses. With `flo`, both match. Loading a JSON file sets the invocation name to what is in it, so a name of your own has to be put into the file first (or set again under **Build > Invocations** afterwards).
    - A second language: the language menu at the top, **Language settings**, add it, then load the other file for it the same way. English (UK) and the other English locales can use `en-US.json` as well.
 4. **Build > Endpoint**: choose **HTTPS** and enter the Default Region:
    `https://<your server's public address>/api/alexa`
@@ -52,6 +52,8 @@ Always name the skill. A plain "Alexa, louder" changes the Echo itself.
 | Alexa, sag Flow lauter / leiser | Alexa, tell Flow louder / quieter |
 | Alexa, sag Flow Lautstärke 40 | Alexa, tell Flow to set the volume to 40 |
 | Alexa, sag Flow spiel Playlist Abendmix | Alexa, tell Flow to play playlist Evening Mix |
+| Alexa, sag Flow spiel (das) Lied / (den) Song / (den) Titel In the End | Alexa, tell Flow to play the song / title / track In the End |
+| Alexa, sag Flow spiel den Song In the End von Linkin Park | Alexa, tell Flow to play the song In the End by Linkin Park |
 | Alexa, sag Flow spiel meine Favoriten / alle Songs | Alexa, tell Flow to play my favourites / all songs |
 | Alexa, sag Flow Zufallswiedergabe an / aus | Alexa, tell Flow shuffle on / off |
 | Alexa, sag Flow Wiederholen an / aus | Alexa, tell Flow repeat on / off |
@@ -59,7 +61,8 @@ Always name the skill. A plain "Alexa, louder" changes the Echo itself.
 | Alexa, öffne Flow (then several commands, one after another) | Alexa, open Flow |
 
 - **Which device plays.** Each command goes to the paired profile's Flow that is playing. If none is playing, it goes to the one that played last, else to any that is connected. Alexa names the device when the profile has several.
-- **Playlist names** don't need to be exact: "Abend Mix" finds "Abendmix". Your own playlists come before those shared with you.
+- **Playlist names** don't need to be exact: "Abend Mix" finds "Abendmix". Your own playlists come before those shared with you. "Spiel Abendmix" without "Playlist" plays a playlist too.
+- **Songs** are said with "Lied", "Song" or "Titel" ("song", "title" or "track") before the title, and are looked for in the paired profile's library, roughly like playlists. The artist can follow ("von Linkin Park", "by Linkin Park"); without it, of several songs with that title the newest wins, and Alexa says whose it is. The song plays, then All Songs carries on from it, as when it is clicked in All Songs.
 - **Louder and quieter** move the volume 10 points (`alexa.volumeStep` in the server's `server.json`, 1 to 50). Alexa changes the volume even when "Devices in my Active Session may change my volume" is off: Alexa is your own profile.
 - **Phones:** Flow carries out the commands while its page is awake. Once the phone has put it to sleep in the background, Alexa says the device isn't answering.
 
