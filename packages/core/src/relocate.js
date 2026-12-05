@@ -32,7 +32,9 @@ function planMoves(files, oldDir, newDir, taken = () => false) {
     let to = path.join(newDir, rel);
     const ext = path.extname(to);
     const stem = to.slice(0, to.length - ext.length);
-    for (let n = 2; taken(to.toLowerCase()) || planned.has(to.toLowerCase()); n += 1) {
+    // taken(lower case, as written): a look at the disk needs the name as it
+    // is written, on Linux a file is not found under its name in lower case.
+    for (let n = 2; taken(to.toLowerCase(), to) || planned.has(to.toLowerCase()); n += 1) {
       to = `${stem} (${n})${ext}`;
     }
     planned.add(to.toLowerCase());

@@ -1,8 +1,7 @@
 'use strict';
 
-const fs = require('fs');
 const paths = require('./paths');
-const { writeJsonAtomic } = require('@flow/core/jsonFile');
+const { writeJsonAtomic, readJson } = require('@flow/core/jsonFile');
 const {
   createSettings, clean, DEFAULTS, EQ_COLORS, CLOUD_COLORS, VISUALIZERS,
 } = require('@flow/core/client/settings');
@@ -10,13 +9,9 @@ const {
 // The settings themselves (defaults, what each may be) are shared with the
 // Android app (@flow/core/client/settings); here they are kept in settings.json.
 const settings = createSettings({
-  read: () => {
-    try {
-      return JSON.parse(fs.readFileSync(paths.settingsFile(), 'utf8'));
-    } catch {
-      return null;
-    }
-  },
+  // With the .bak a save leaves: a settings.json a power cut damaged does
+  // not cost every setting (the server's address, this install's id).
+  read: () => readJson(paths.settingsFile()),
   write: (value) => writeJsonAtomic(paths.settingsFile(), value),
 });
 

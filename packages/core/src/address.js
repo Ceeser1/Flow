@@ -78,10 +78,25 @@ function isTailscaleAddress(address) {
   return !!ip && ip[0] === 100 && ip[1] >= 64 && ip[1] <= 127;
 }
 
+/**
+ * An IPv4 address in IPv6 clothes as the IPv4 address it is: ::ffff:127.0.0.1,
+ * or ::ffff:7f00:1 as a link's host comes out of URL. Anything else as it is
+ * (lower case).
+ */
+function plainIp(ip) {
+  const a = String(ip || '').trim().toLowerCase();
+  if (!a.startsWith('::ffff:')) return a;
+  const rest = a.slice(7);
+  const hex = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(rest);
+  if (!hex) return rest;
+  const hi = parseInt(hex[1], 16);
+  const lo = parseInt(hex[2], 16);
+  return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+}
+
 /** A machine on the local network, the loopback or the tailnet: not the open internet. */
 function isPrivateIp(ip) {
-  let a = String(ip || '').trim().toLowerCase();
-  if (a.startsWith('::ffff:')) a = a.slice(7);
+  const a = plainIp(ip);
   const v4 = ipv4(a);
   if (v4) {
     const [p, q] = v4;
@@ -92,5 +107,5 @@ function isPrivateIp(ip) {
 }
 
 module.exports = {
-  DEFAULT_PORT, serverBaseUrl, meansHttps, completeAddress, isTailscaleAddress, isPrivateIp,
+  DEFAULT_PORT, serverBaseUrl, meansHttps, completeAddress, isTailscaleAddress, isPrivateIp, plainIp,
 };

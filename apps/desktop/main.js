@@ -620,7 +620,10 @@ ipcMain.on('i18n:language', (event) => {
   event.returnValue = settings.get('language') || '';
 });
 ipcMain.on('settings:setSync', (event, patch) => {
-  settings.set(patch);
+  // The server's password never comes from the window, as in settings:set.
+  const clean = { ...(patch || {}) };
+  delete clean.serverSecret;
+  settings.set(clean);
   event.returnValue = true;
 });
 
@@ -700,7 +703,7 @@ handle('server:profileCreate', ({ name, pin }) => remote.createProfile(name, pin
 handle('server:profileLogout', () => remote.logoutProfile());
 handle('server:profileRename', ({ name, pin }) => remote.renameProfile(name, pin));
 handle('server:profilePin', ({ pin, newPin }) => remote.changePin(pin, newPin));
-handle('server:profileDelete', () => remote.deleteProfile());
+handle('server:profileDelete', ({ pin } = {}) => remote.deleteProfile(pin));
 handle('server:admin', ({ route, body }) => remote.admin(route, body));
 handle('server:changePassword', (args) => remote.changeServerPassword(args || {}));
 // Active Sessions: a POST body, or nothing for the list.
@@ -1401,5 +1404,11 @@ app.on('window-all-closed', async () => {
   if (searchToken) searchToken.cancel();
   waveform.abort();
   if (downloadToken && downloadToken.cancel) downloadToken.cancel();
+  // A playlist being read for Update or looked at for an import: its yt-dlp
+  // goes with the app as well.
+  for (const token of [...checkTokens.values(), ...peekTokens.values()]) {
+    if (token && token.cancel) token.cancel();
+    else if (token) token.cancelled = true;
+  }
   app.quit();
 });

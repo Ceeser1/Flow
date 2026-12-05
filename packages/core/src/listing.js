@@ -213,6 +213,10 @@ function createLister({ media, library, lookupInfo = null }) {
     if (info._type !== 'playlist') return { single: true, info };
 
     let entries = Array.isArray(info.entries) ? info.entries.filter(Boolean) : [];
+    // Songs the list has that yt-dlp cannot read (SoundCloud: DRM protected,
+    // gone, not for this country) are left out of what it gives: counted, so
+    // the checklist can say that they are missing.
+    let unreadable = (Array.isArray(info.entries) ? info.entries.length : 0) - entries.length;
     if (entries.some((e) => /Tab$/i.test(String(e.ie_key || '')) || e._type === 'playlist')) {
       throw new Error(tr('core.link.severalLists', 'This link holds several lists (a channel?). Open the list you want, e.g. its Videos tab, and paste that link.'));
     }
@@ -220,8 +224,11 @@ function createLister({ media, library, lookupInfo = null }) {
     const untitled = entries.filter((e) => !e.title).length;
     if (entries.length && untitled > entries.length / 2) {
       onProgress({ phase: 'listing', text: tr('core.listing.readingSongs', 'Reading {count} songs...', { count: entries.length }) });
+      const listed = entries.length;
       info = await read(false);
-      entries = Array.isArray(info.entries) ? info.entries.filter(Boolean) : [];
+      const all = Array.isArray(info.entries) ? info.entries : [];
+      entries = all.filter(Boolean);
+      unreadable = Math.max(unreadable, listed - entries.length, all.length - entries.length);
     }
 
     const data = library();
@@ -250,6 +257,7 @@ function createLister({ media, library, lookupInfo = null }) {
       sourceUrl: info.webpage_url || url,
       name: String(info.title || tr('common.importedPlaylist', 'Imported playlist')),
       truncated: mix && items.length >= MIX_LIMIT ? 'mix' : false,
+      unreadable: Math.max(0, unreadable),
       items,
     };
   }
@@ -629,7 +637,8 @@ function createLister({ media, library, lookupInfo = null }) {
    * sourceTotal?, items: [{ index, title, duration, url, key, status, note,
    * meta?, track?, match?, existing? }] }. status is 'ok', 'unavailable' or
    * 'notfound'. sourceTotal: how many songs the list has where it came from,
-   * when more than are listed (a Spotify playlist's).
+   * when more than are listed (a Spotify playlist's). unreadable: how many
+   * of the list's songs yt-dlp could not read (protected, gone) and left out.
    */
   async function list(rawUrl, group, onProgress, { knownArtists = [] } = {}) {
     const links = splitLinks(rawUrl);
@@ -736,6 +745,7 @@ function createLister({ media, library, lookupInfo = null }) {
         listed: got.listed || got.items.length,
         truncated: got.truncated || false,
         sourceTotal: Number(got.sourceTotal) || 0,
+        unreadable: Number(got.unreadable) || 0,
       });
     }
     if (!items.length) {
@@ -748,6 +758,7 @@ function createLister({ media, library, lookupInfo = null }) {
       sourceUrl: joinLinks(parts.map((p) => p.url)),
       name: first ? first.name : ((one && one.name) || tr('common.importedPlaylist', 'Imported playlist')),
       truncated: parts.some((p) => p.error || p.truncated) ? 'links' : false,
+      unreadable: parts.reduce((n, p) => n + (p.unreadable || 0), 0),
       links: parts,
       items,
     };

@@ -50,10 +50,10 @@ test('Tailscale addresses are told apart from the rest', () => {
 });
 
 test('private addresses: the network at home, the loopback and the tailnet', () => {
-  for (const ip of ['127.0.0.1', '::1', '::ffff:127.0.0.1', '10.1.2.3', '192.168.0.4', '172.16.0.1', '172.31.9.9', '100.100.1.1', 'fd7a:115c::1', 'fe80::1']) {
+  for (const ip of ['127.0.0.1', '::1', '::ffff:127.0.0.1', '::ffff:7f00:1', '::ffff:c0a8:4', '10.1.2.3', '192.168.0.4', '172.16.0.1', '172.31.9.9', '100.100.1.1', 'fd7a:115c::1', 'fe80::1']) {
     assert.equal(isPrivateIp(ip), true, ip);
   }
-  for (const ip of ['8.8.8.8', '172.32.0.1', '100.63.0.1', '203.0.113.7', '2001:db8::1', '', undefined]) {
+  for (const ip of ['8.8.8.8', '::ffff:808:808', '::ffff:8.8.8.8', '172.32.0.1', '100.63.0.1', '203.0.113.7', '2001:db8::1', '', undefined]) {
     assert.equal(isPrivateIp(ip), false, String(ip));
   }
 });

@@ -144,7 +144,7 @@
 //                                      admin's needs 4 characters, an admin's cannot be none);
 //                                      only with the "pin" feature. The first profile needs a PIN
 //                                      (it becomes the admin), and only a profile with one is an admin.
-//   POST /api/profiles/delete                       the signed-in profile, with its playlists
+//   POST /api/profiles/delete { pin }               the signed-in profile, with its playlists (pin: its current one)
 //
 // With a password set, every other route needs the token from /api/login:
 // "Authorization: Bearer <token>", or ?t=<token> on the audio (an <audio>
@@ -294,7 +294,9 @@ function readJsonBody(req) {
     req.on('end', () => {
       if (!size) return resolve({});
       try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+        // A body of null, a number or a text is no request: read as none.
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        resolve(body && typeof body === 'object' ? body : {});
       } catch {
         reject(new HttpError(400, 'That request is not valid JSON.'));
       }
@@ -582,7 +584,8 @@ function createHttpServer({
   /** Whether a token's session is over (levels 3 and 4 only; below, a token lasts). */
   function sessionEnded(entry, cfg, now = Date.now()) {
     if (!(cfg.level >= PUBLIC_LEVEL)) return false;
-    return entry.createdAt < startedAt
+    // Made at home without the password: never a session away from home.
+    return !!entry.noPassword || entry.createdAt < startedAt
       || now - Math.max(entry.lastSeenAt, entry.createdAt) > SESSION_IDLE || now - entry.createdAt > SESSION_MAX;
   }
 
@@ -689,14 +692,20 @@ function createHttpServer({
    * the same name are two devices), along with one its machine had from
    * before apps sent it. `session`: the token entry it carries on from (a
    * profile signed in to), which keeps the session's start: only the
-   * password makes a session a new one.
+   * password makes a session a new one (`proven`: it was just given). A
+   * token made with neither (a profile signed in to on the home network,
+   * which needs no password) only says which profile this is: away from
+   * home it is no session.
    */
-  function issueToken(device, profileId, session = null, client = '') {
+  function issueToken(device, profileId, session = null, client = '', proven = false) {
     const cfg = config.get();
     const now = Date.now();
     const token = crypto.randomBytes(24).toString('base64url');
     const tokens = cfg.tokens.filter((t) => (client ? t.client !== client && !(t.device === device && !t.client) : t.device !== device));
-    tokens.push({ hash: hashToken(token), device, client, createdAt: session ? session.createdAt : now, lastSeenAt: now, profileId });
+    const noPassword = session ? !!session.noPassword : !proven;
+    tokens.push({
+      hash: hashToken(token), device, client, createdAt: session ? session.createdAt : now, lastSeenAt: now, profileId, ...(noPassword ? { noPassword: true } : {}),
+    });
     config.set({ tokens: tokens.slice(-50) });
     return token;
   }
@@ -765,8 +774,8 @@ function createHttpServer({
       return sendJson(res, 200, {});
     }
     if (!current) throw new HttpError(409, 'Log in to a profile first.');
-    // Its own name and PIN change only with its current PIN.
-    if (action === 'rename' || action === 'pin') {
+    // Its own name and PIN change only with its current PIN, and only with it is the profile deleted.
+    if (action === 'rename' || action === 'pin' || action === 'delete') {
       throttle.check(ip);
       if (current.pin && !checkPassword(current.pin, String(body.pin || ''))) {
         throttle.fail(ip);
@@ -834,7 +843,7 @@ function createHttpServer({
     throttle.ok(ip);
     const device = String(body.device || ip).slice(0, 80);
     // A device signing in again replaces its old token rather than piling up.
-    const token = issueToken(device, null, null, clientIdOf(body));
+    const token = issueToken(device, null, null, clientIdOf(body), true);
     log(`Signed in: ${device}`);
     sendJson(res, 200, { token });
   }

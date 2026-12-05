@@ -41,7 +41,10 @@ function createStorage({ local = store('localStorage'), session = store('session
   /** A JSON file by name: its value, or null when there is none. */
   function readJson(name) {
     let text = null;
-    if (KEEP.has(name) && local) {
+    // What the browser would not take (full) is here in memory, newer than its own.
+    if (memory.has(name)) {
+      text = memory.get(name);
+    } else if (KEEP.has(name) && local) {
       try {
         text = local.getItem(PREFIX + name);
       } catch {
@@ -63,6 +66,7 @@ function createStorage({ local = store('localStorage'), session = store('session
     if (KEEP.has(name) && local) {
       try {
         local.setItem(PREFIX + name, text);
+        memory.delete(name);
         return;
       } catch {
         // Full or refused: kept in memory instead.

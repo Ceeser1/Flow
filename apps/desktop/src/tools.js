@@ -63,10 +63,17 @@ function findYtDlp() {
 }
 
 // yt-dlp with a temp folder of its own (toolTemp.js): a run killed by the
-// timeout would otherwise leave its unpacked copy in TEMP.
+// timeout would otherwise leave its unpacked copy in TEMP. Alone: this is the
+// update, which swaps yt-dlp's file, and a yt-dlp running at that moment
+// fails (toolTemp.withTempAlone).
 function run(exe, args, timeout = 60000) {
-  return toolTemp.withTemp((env) => new Promise((resolve) => {
+  return toolTemp.withTempAlone((env) => new Promise((resolve) => {
+    // The other yt-dlp runs wait for this one: never longer than its time
+    // limit, also when a process of its own outlives the kill and keeps the
+    // call from ending.
+    const giveUp = setTimeout(() => resolve({ ok: false, stdout: '', stderr: 'timed out' }), timeout + 5000);
     execFile(exe, args, { windowsHide: true, timeout, env: env || undefined }, (err, stdout, stderr) => {
+      clearTimeout(giveUp);
       resolve({ ok: !err, stdout: String(stdout || ''), stderr: String(stderr || '') });
     });
   }));

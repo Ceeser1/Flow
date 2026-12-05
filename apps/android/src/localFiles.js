@@ -194,7 +194,7 @@ function createLocalFiles({ plugin, fs, path, stageDir, library, covers, exporte
     }
     const base = Number(job.base) || Date.now();
     const addedAt = (position) => base - position * 1000;
-    const summary = { playlistId, name: playlistName, saved: 0, songIds: [], times: {}, fromLibrary: 0, failed: [], kept: [] };
+    const summary = { playlistId, name: playlistName, saved: 0, songIds: [], times: {}, byPosition: {}, fromLibrary: 0, failed: [], kept: [] };
     const toSave = job.entries.filter((e) => !e.existingId).length;
     const listsOf = (d) => [...new Set([playlistId, ...(job.playlistIds || [])])].filter((id) => id && model.playlistById(d, id));
     let number = 0;
@@ -251,6 +251,7 @@ function createLocalFiles({ plugin, fs, path, stageDir, library, covers, exporte
         if (cover) covers.tell(covers.LOCAL, [id]);
         summary.songIds.push(id);
         summary.times[id] = addedAt(position);
+        summary.byPosition[position] = id;
         summary.saved += 1;
       } catch (err) {
         summary.failed.push({ title: meta.title || '', reason: (err && err.message) || 'failed' });

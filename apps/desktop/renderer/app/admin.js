@@ -313,7 +313,7 @@ const Admin = {
   /** The phone's list: each profile's name, opening with a tap onto its numbers and buttons. */
   _profileList(rows, meId, redraw) {
     const columns = this._columns();
-    const head = TouchList._sortRow(columns, this._sort, (key) => {
+    const head = TouchList._sortRow('adminProfiles', columns, this._sort, (key) => {
       this._sort = Util.cycleSort(this._sort, key);
       redraw();
     });
@@ -410,9 +410,13 @@ const Admin = {
     });
     if (!answer) return;
     let deleted = 0;
+    let done = false;
     await this._do(async () => {
       ({ deletedSongs: deleted } = await window.flow.admin(`profiles/${p.id}/delete`, { songs: answer.checked }));
+      done = true;
     });
+    // A delete that failed has said so itself.
+    if (!done) return;
     toast(answer.checked ? T('admin.profiles.delete.done.withSongs', { profile: p.name, songs: Util.plural(deleted, 'song') }) : T('common.profileDeleted', { profile: p.name }), 'info');
   },
 

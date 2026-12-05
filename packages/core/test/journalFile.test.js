@@ -105,6 +105,42 @@ test('the whole is written again once the log has grown to a share of it', () =>
   assert.deepEqual(createJournal(io, 'x.json', LIBRARY_SPEC).load(), copy(v));
 });
 
+test('a whole that could not be written (a full disk) loses nothing: the next save writes it again', () => {
+  for (const failAt of ['whole', 'log head']) {
+    const io = memIo();
+    // A log of 600 bytes at most: a big change is saved as the whole.
+    const j = createJournal(io, 'x.json', LIBRARY_SPEC, { logShare: 0, logMin: 600 });
+    const v = lib(20);
+    j.save(v);
+    const realWrite = io.writeText;
+    const realAppend = io.appendText;
+    let failed = 0;
+    io.writeText = (n, text) => {
+      if (failAt === 'whole') {
+        failed += 1;
+        throw new Error('ENOSPC');
+      }
+      realWrite(n, text);
+      // The whole is in place; the new log's first line is what fails.
+      io.appendText = () => {
+        failed += 1;
+        throw new Error('ENOSPC');
+      };
+    };
+    for (const s of v.songs) s.title = `A much longer title for ${s.id}, so the change is a big one`;
+    assert.throws(() => j.save(v), /ENOSPC/);
+    assert.equal(failed, 1, failAt);
+    // Room again: a small change, which a log would have room for.
+    io.writeText = realWrite;
+    io.appendText = realAppend;
+    v.songs[5].title = 'After';
+    j.save(v);
+    v.songs[6].title = 'And after';
+    j.save(v);
+    assert.deepEqual(createJournal(io, 'x.json', LIBRARY_SPEC).load(), copy(v), failAt);
+  }
+});
+
 test('a file from before (no journal), and an app that cannot add to a file', () => {
   const io = memIo();
   io.files.set('x.json', JSON.stringify(lib(3)));

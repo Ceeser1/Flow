@@ -486,8 +486,12 @@ if [ "$DOWNLOADS" = 1 ]; then
     done
   fi
   # The copy at $YTDLP_BIN keeps itself up to date: YouTube changes often
-  # enough that a yt-dlp a few weeks old stops working.
+  # enough that a yt-dlp a few weeks old stops working. The update waits until
+  # the server's downloads are done (src/ytdlpUpdate.js): a yt-dlp that runs
+  # while its file is swapped fails, and the download with it.
   if [ -x "$YTDLP_BIN" ] && [ "$(command -v yt-dlp)" = "$YTDLP_BIN" ]; then
+    SERVER_HOME=$(info_get home)
+    SERVER_HOME=${SERVER_HOME:-$RUN_HOME/.local/share/flow-server}
     TMP=$(mktemp)
     cat > "$TMP" <<EOF
 [Unit]
@@ -497,7 +501,7 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=$YTDLP_BIN -U
+ExecStart="$NODE" "$REPO/apps/linux-server/src/ytdlpUpdate.js" --home "$SERVER_HOME" --exe $YTDLP_BIN
 EOF
     $SUDO install -m 644 "$TMP" "$YTDLP_UNIT.service"
     cat > "$TMP" <<'EOF'

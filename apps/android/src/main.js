@@ -416,7 +416,7 @@ function start() {
     profileLogout: call(() => remote.logoutProfile()),
     profileRename: call((name, pin) => remote.renameProfile(name, pin)),
     profilePin: call((pin, newPin) => remote.changePin(pin, newPin)),
-    profileDelete: call(() => remote.deleteProfile()),
+    profileDelete: call((pin) => remote.deleteProfile(pin)),
     admin: call((route, body) => remote.admin(route, body)),
     changeServerPassword: call((args) => remote.changeServerPassword(args || {})),
     onServerStatus: on('server:status'),

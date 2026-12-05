@@ -506,7 +506,10 @@ function createMedia({
         reject(err);
         return;
       }
-      const totalSamples = Math.max(1, Math.round(duration * PEAK_RATE));
+      // A length nobody knows (0, nothing, not a number) is one sample, not an
+      // array of no size that throws once ffmpeg has ended.
+      const seconds = Number.isFinite(Number(duration)) && Number(duration) > 0 ? Number(duration) : 0;
+      const totalSamples = Math.max(1, Math.round(seconds * PEAK_RATE));
       const buckets = Math.max(1, Math.min(PEAK_BUCKETS, totalSamples));
       const perBucket = Math.max(1, Math.ceil(totalSamples / buckets));
       const mins = new Float32Array(buckets);

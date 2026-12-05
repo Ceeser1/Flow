@@ -828,6 +828,14 @@ const Session = {
    */
   _lost() {
     if (!this.mine) return;
+    // A guest of another server: its songs go with it, so nothing of it plays
+    // on here, and this app is no guest any more (as when it leaves).
+    if (this.guest) {
+      const name = this.mine.session.name;
+      this._out();
+      toast(T('sessions.toast.connectionLost.session', { session: name }), 'info');
+      return;
+    }
     if (this.isMember) {
       const name = this.mine.session.name;
       const keep = !!Player.remote && Player.remote.here && Player.remote.state.playing;

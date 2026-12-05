@@ -45,6 +45,26 @@ test('settings and sign-in survive a reload, the library only lives in memory', 
   assert.equal(b.readJson('server-library.json'), null);
 });
 
+test('a browser storage that is full: what it would not take is read back from memory, not its older copy', () => {
+  const local = fakeStore();
+  const a = createStorage({ local, session: fakeStore() });
+  a.writeJson('server-sync.json', { serverId: 'abc', queue: [] });
+  const set = local.setItem;
+  local.setItem = (k, v) => {
+    if (k === `${PREFIX}server-sync.json`) throw new Error('QuotaExceededError');
+    set(k, v);
+  };
+  a.writeJson('server-sync.json', { serverId: 'abc', queue: [1] });
+  assert.deepEqual(a.readJson('server-sync.json').queue, [1]);
+  // Room again: the browser keeps it once more.
+  local.setItem = set;
+  a.writeJson('server-sync.json', { serverId: 'abc', queue: [1, 2] });
+  assert.deepEqual(a.readJson('server-sync.json').queue, [1, 2]);
+  assert.deepEqual(createStorage({ local, session: fakeStore() }).readJson('server-sync.json').queue, [1, 2]);
+  a.removeJson('server-sync.json');
+  assert.equal(a.readJson('server-sync.json'), null);
+});
+
 test('passwords and PINs stay in the browser session, never in localStorage', () => {
   const local = fakeStore();
   const session = fakeStore();

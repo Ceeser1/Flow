@@ -276,6 +276,7 @@ function songTrimEditor(song, { enabled = true } = {}) {
       audio.removeAttribute('src');
       audio.load();
       window.removeEventListener('resize', onResize);
+      slider.destroy();
       Player._volumeListeners = (Player._volumeListeners || []).filter((fn) => fn !== onVolume);
       AudioFocus.register('songEdit', () => {});
     },

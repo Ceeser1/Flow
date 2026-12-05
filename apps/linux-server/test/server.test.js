@@ -21,7 +21,7 @@ function tempDirs() {
   return { root, home: path.join(root, 'home'), music: path.join(root, 'music') };
 }
 
-async function withServer(fn, { password, tailscale = null, settings = null } = {}) {
+async function withServer(fn, { password, tailscale = null, settings = null, deviceOf = null } = {}) {
   const dirs = tempDirs();
   if (password || settings) {
     const c = configMod.open({ home: dirs.home, music: dirs.music });
@@ -30,7 +30,7 @@ async function withServer(fn, { password, tailscale = null, settings = null } = 
   }
   // Never the real machine's Tailscale.
   const server = await startServer({
-    home: dirs.home, music: dirs.music, port: 0, host: '127.0.0.1', detectTailscale: async () => tailscale, discoveryPort: null,
+    home: dirs.home, music: dirs.music, port: 0, host: '127.0.0.1', detectTailscale: async () => tailscale, discoveryPort: null, deviceOf,
   });
   const base = `http://127.0.0.1:${server.port}`;
   try {
@@ -453,6 +453,20 @@ test('a profile changes its own name and PIN only with its current PIN', async (
     assert.match(r.json.error, /at least 4 characters/);
     assert.equal((await post(base, '/api/profiles/pin', { pin: '24680', newPin: '' }, anna.token)).status, 400);
     assert.equal((await post(base, '/api/profiles/pin', { newPin: '1234' })).status, 409, 'no profile signed in');
+
+    // Deleting itself: only with its PIN too. A profile without one just goes.
+    r = await post(base, '/api/profiles/delete', {}, ben.token);
+    assert.equal(r.status, 403);
+    assert.equal(r.json.error, 'Enter the current PIN.');
+    await wait();
+    r = await post(base, '/api/profiles/delete', { pin: '1357' }, ben.token);
+    assert.equal(r.json.error, 'Wrong current PIN.');
+    assert.equal((await get(base, '/api/profiles')).json.profiles.some((p) => p.name === 'Ben'), true, 'still there');
+    await wait(2);
+    assert.equal((await post(base, '/api/profiles/delete', { pin: '8642' }, ben.token)).status, 200);
+    assert.equal((await get(base, '/api/profiles')).json.profiles.some((p) => p.name === 'Ben'), false);
+    const cleo = (await post(base, '/api/profiles', { name: 'Cleo', device: 'tv' })).json;
+    assert.equal((await post(base, '/api/profiles/delete', {}, cleo.token)).status, 200);
   });
 });
 
@@ -680,6 +694,18 @@ test('at level 3 and 4 the home network needs no password, anyone else does', as
       assert.equal((await get(base, via('192.168.0.5', { Authorization: `Bearer ${token}` }))).status, 200);
       // A token wrong or ended is no reason to turn home away.
       assert.equal((await get(base, via('192.168.0.5', { Authorization: 'Bearer nonsense' }))).status, 200);
+      // A profile signed in to at home, where no password was asked: its token
+      // says who this is at home, and is no way in from outside.
+      const profile = async (headers) => (await fetch(`${base}/api/profiles`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ name: `Anna ${Object.keys(headers).length}`, pin: '1111', device: 'phone' }),
+      })).json();
+      const atHome = await profile(via('192.168.0.5'));
+      assert.ok(atHome.token, JSON.stringify(atHome));
+      assert.equal((await get(base, via('192.168.0.5', { Authorization: `Bearer ${atHome.token}` }))).status, 200);
+      assert.equal((await get(base, via('203.0.113.7', { Authorization: `Bearer ${atHome.token}` }))).status, 401, 'a home profile token from outside');
+      // With the password given first, the profile's token is that session.
+      const withPassword = await profile(via('192.168.0.5', { Authorization: `Bearer ${token}` }));
+      assert.equal((await get(base, via('203.0.113.7', { Authorization: `Bearer ${withPassword.token}` }))).status, 200);
     }, { password: 'Portis8head', settings });
   }
 
@@ -1466,4 +1492,53 @@ test('Internet Radio through the server (5.3.1): the sound without its metadata,
     else process.env.FLOW_SERVER_RADIO_LOOPBACK = was;
     station.close();
   }
+});
+
+test('a music folder that is not on the drive the songs were on (its drive not connected) removes no song; songs deleted by hand leave, all of them too', async () => {
+  // The drive the music folder lies on, as the system would number it.
+  let drive = 11;
+  await withServer(async ({ base, dirs, server }) => {
+    await upload(base, 'a1', { title: 'Teardrop', artist: 'Massive Attack', format: 'mp3' });
+    await upload(base, 'a2', { title: 'Roads', artist: 'Portishead', format: 'mp3' });
+    await upload(base, 'a3', { title: 'Glory Box', artist: 'Portishead', format: 'mp3' });
+    const songs = async () => (await get(base, '/api/library')).json.library.songs.map((s) => s.id).sort();
+    // A scan with the songs there: their drive is remembered.
+    assert.deepEqual(await server.library.scan(), { added: 0, removed: 0, moved: 0 });
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dirs.home, 'music-folder.json'), 'utf8')).dev, '11');
+    // The drive is not connected: its mount point is an empty folder on
+    // another drive. Each song would lose its playlists and statistics.
+    const away = path.join(dirs.root, 'away');
+    fs.mkdirSync(away);
+    const files = fs.readdirSync(dirs.music).filter((f) => f.endsWith('.mp3'));
+    assert.equal(files.length, 3);
+    for (const f of files) fs.renameSync(path.join(dirs.music, f), path.join(away, f));
+    drive = 22;
+    assert.deepEqual(await server.library.scan(), { added: 0, removed: 0, moved: 0 });
+    assert.deepEqual(await songs(), ['a1', 'a2', 'a3']);
+    // A song uploaded while the drive is away is in the folder that stands in
+    // for it: the others are still not dropped, at this scan or the next.
+    await upload(base, 'b1', { title: 'Windowlicker', artist: 'Aphex Twin', format: 'mp3' });
+    assert.equal((await server.library.scan()).removed, 0);
+    assert.equal((await server.library.scan()).removed, 0);
+    assert.deepEqual(await songs(), ['a1', 'a2', 'a3', 'b1']);
+    // The drive is back: the same songs, nothing new.
+    for (const f of files) fs.renameSync(path.join(away, f), path.join(dirs.music, f));
+    drive = 11;
+    assert.deepEqual(await server.library.scan(), { added: 0, removed: 0, moved: 0 });
+    assert.deepEqual(await songs(), ['a1', 'a2', 'a3', 'b1']);
+    // One file deleted by hand: that song leaves.
+    fs.rmSync(path.join(dirs.music, 'Massive Attack - Teardrop.mp3'));
+    assert.equal((await server.library.scan()).removed, 1);
+    assert.deepEqual(await songs(), ['a2', 'a3', 'b1']);
+    // The system numbers the drive anew (another USB socket, a restart): its
+    // songs are there, so it is the drive known from now on.
+    drive = 33;
+    assert.deepEqual(await server.library.scan(), { added: 0, removed: 0, moved: 0 });
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dirs.home, 'music-folder.json'), 'utf8')).dev, '33');
+    // Every file deleted by hand on the drive the library knows: every song
+    // leaves, no list of dead songs stays behind.
+    for (const f of fs.readdirSync(dirs.music).filter((n) => n.endsWith('.mp3'))) fs.rmSync(path.join(dirs.music, f));
+    assert.equal((await server.library.scan()).removed, 3);
+    assert.deepEqual(await songs(), []);
+  }, { deviceOf: () => drive });
 });

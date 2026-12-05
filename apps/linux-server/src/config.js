@@ -215,6 +215,8 @@ function clean(raw) {
         lastSeenAt: Number(t.lastSeenAt) || 0,
         // The profile this device is signed in to; null: none.
         profileId: profileIds.has(t.profileId) ? String(t.profileId) : null,
+        // Made on the home network without the password (levels 3 and 4).
+        ...(t.noPassword ? { noPassword: true } : {}),
       })),
   };
 }

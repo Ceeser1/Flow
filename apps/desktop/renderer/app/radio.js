@@ -381,6 +381,7 @@ const Radio = {
       if (!station.own && window.flow.radio) window.flow.radio.click(station.id).catch(() => {});
     }
     AudioFocus.claim('radio');
+    this._wanted = true;
     this.connecting = true;
     // A new connection: what it plays is told anew (the phone's pause keeps the station loaded, and what it last told).
     if (other || !this.el.keepsLoaded) this.info = null;
@@ -401,8 +402,8 @@ const Radio = {
         return;
       }
     }
-    // Another station picked meanwhile.
-    if (!this.isCurrent(station)) return;
+    // Another station picked meanwhile, or paused while it connected (a song or a preview started).
+    if (!this.isCurrent(station) || !this._wanted) return;
     if (this.stream && this.stream !== stream && window.flow.radio && window.flow.radio.close) window.flow.radio.close(this.stream);
     this.stream = stream;
     this.el.crossOrigin = 'anonymous';
@@ -438,6 +439,8 @@ const Radio = {
   /** Paused: the stream is let go of; the station stays in the bar. */
   pause() {
     if (!this.station || !this.el) return;
+    // Also for a station still connecting (play() looks at this once it is there).
+    this._wanted = false;
     this._letGo(!!this.el.keepsLoaded);
     this._emit();
   },

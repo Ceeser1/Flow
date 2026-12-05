@@ -108,7 +108,10 @@ function createTrash({ dir, indexFile, log = () => {} }) {
     try {
       names = fs.readdirSync(dir);
     } catch {
-      names = [];
+      // Not there to look at (nothing deleted yet, or the music folder's
+      // drive is not connected): what is known of its files is kept, so they
+      // can still be put back as the songs they were.
+      return 0;
     }
     const cutoff = Date.now() - TRASH_KEEP_MS;
     let gone = 0;

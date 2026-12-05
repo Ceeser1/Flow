@@ -76,8 +76,11 @@ async function retagSong(song, meta) {
       picture,
     });
     if (ok) {
-      fs.rmSync(song.file, { force: true });
-      fs.renameSync(tmp, dest);
+      // Over the song's own file in one step: there is no moment without
+      // the song, should the rename be refused (the file removed first and
+      // the new one then not put there lost it).
+      fs.renameSync(tmp, song.file);
+      if (song.file !== dest) fs.renameSync(song.file, dest);
       return { file: dest, written: true };
     }
   } catch {

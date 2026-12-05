@@ -290,7 +290,7 @@ test('a batch nobody looks at expires, and each profile sees only its own', need
     // A deleted profile's batch goes with it.
     await api(base, 'POST', '/api/downloads', { url: 'https://fake.test/v/a2', kind: 'song' }, a);
     await allSettled(base, a);
-    await api(base, 'POST', '/api/profiles/delete', {}, a);
+    assert.equal((await api(base, 'POST', '/api/profiles/delete', { pin: '1111' }, a)).status, 200);
     assert.deepEqual(fs.readdirSync(path.join(server.config.home, 'staging')), []);
   });
 });
@@ -299,7 +299,8 @@ test('only links to the internet are downloaded, never this machine or the home 
   const { checkLink } = require('../src/downloads');
   for (const bad of ['http://127.0.0.1/x', 'http://localhost:7878/api/library', 'http://192.168.0.1/', 'http://10.0.0.5/a',
     'http://[::1]/', 'http://169.254.169.254/latest/meta-data', 'http://2130706433/', 'http://router.local/', 'http://nas/',
-    'file:///etc/passwd', 'ftp://example.com/a.mp3', 'https://user:pass@example.com/x', 'http://100.101.102.103/']) {
+    'file:///etc/passwd', 'ftp://example.com/a.mp3', 'https://user:pass@example.com/x', 'http://100.101.102.103/',
+    'http://[::ffff:127.0.0.1]/x', 'http://[::ffff:7f00:1]:7878/api/library', 'http://[::ffff:192.168.0.1]/', 'http://[::ffff:169.254.169.254]/latest']) {
     assert.throws(() => checkLink(bad), (err) => err.status === 400, bad);
   }
   assert.equal(checkLink('youtube.com/watch?v=abc'), 'https://youtube.com/watch?v=abc');

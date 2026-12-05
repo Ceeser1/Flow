@@ -132,7 +132,8 @@ Open to anyone (only the refusals above apply).
   (a playlist's `rules` kept, see Commands), `pair` (pairing codes for QR
   codes, see [Pairing](#pairing-qr-codes)), `lyrics` (`GET
   /api/songs/<id>/lyrics`), from 4.0 `ownLyrics` (`PUT
-  /api/songs/<id>/lyrics`) and `guests` while an admin lets guests from other
+  /api/songs/<id>/lyrics`), `lyricsSync` (`GET` and `POST /api/lyrics`, for
+  apps that keep copies) and `guests` while an admin lets guests from other
   servers in (see [Guests from other servers](#guests-from-other-servers)).
   From 4.5: `playlistGroups` (the groups' commands, `groups` in the library
   and a playlist's `group`, see Commands). From 4.5.1: `followedInGroups`
@@ -520,6 +521,33 @@ with words) takes them away: the song's lyrics are looked up again. →
 `{ "lyrics": { ... } }` as GET answers; 400 when only some lines have times,
 404 for a song the server does not have.
 
+### GET /api/lyrics
+
+From 4.0 (`lyricsSync` in the features), for an app that keeps copies of
+the lyrics. Every song the server has an answer for (lyrics found, or the
+note that none were), each with a stamp that changes whenever that answer
+does:
+
+```json
+{ "songs": { "<song id>": "<stamp>" } }
+```
+
+Songs not looked up yet are left out. The lyrics of one song (`GET` and
+`PUT /api/songs/<id>/lyrics`) carry the same stamp as `v`.
+
+### POST /api/lyrics
+
+From 4.0 (`lyricsSync`). The lyrics of several songs in one answer:
+
+```json
+{ "ids": ["<song id>", "<song id>"] }
+```
+
+At most 200 ids are read, the rest is ignored. →
+`{ "lyrics": { "<song id>": { ...as GET /api/songs/<id>/lyrics answers, "v": "<stamp>" } } }`;
+songs the server has nothing kept for are left out (nothing is looked up
+here).
+
 ## Profiles
 
 People sharing a server can each have a profile: the songs are everyone's,
@@ -535,7 +563,7 @@ the token from `/api/login` first.
 | `POST /api/profiles/logout` | | `{}`: this token is for no profile again |
 | `POST /api/profiles/rename` | `{ name, pin? }` | `{ profile }`. From 3.5.1 `pin` is the profile's current PIN: 403 when it has one and that is wrong or missing (waits as for the password) |
 | `POST /api/profiles/pin` | `{ pin?, newPin }` | from 3.5.1 (`pin` in the features): `{ profile }`. `pin`: the current one, checked as for rename; `newPin`: the new one, `""` for none. The master admin's needs at least 4 characters (400). Other devices signed in to it stay signed in |
-| `POST /api/profiles/delete` | | `{}`: deletes the signed-in profile with its playlists, favourites and stats (the songs stay) |
+| `POST /api/profiles/delete` | | `{ pin }`: deletes the signed-in profile with its playlists, favourites and stats (the songs stay); `pin` is its current PIN, checked as for rename (403 `Enter the current PIN.` / `Wrong current PIN.`), not needed for a profile without one |
 
 The `token` from signing in to a profile replaces the old one: use it from
 then on. Profile names are at most 40 characters; rename, pin and delete answer
@@ -984,7 +1012,7 @@ the upload picked as a new batch with `kind: "song"`, or several as `items`.
 {
   "id": "...", "state": "ready", "error": "",
   "source": { "url": "...", "name": "Road trip", "kind": "spotify" },
-  "single": false, "truncated": false, "sourceTotal": 0, "links": null,
+  "single": false, "truncated": false, "sourceTotal": 0, "unreadable": 0, "links": null,
   "options": { "alwaysMp3": false, "quality": 192, "keepMp3": true },
   "cookies": false, "playlistId": null, "createdAt": 0, "expiresAt": 0,
   "progress": null,
@@ -1007,7 +1035,9 @@ the upload picked as a new batch with `kind: "song"`, or several as `items`.
   page shows only the first 100 songs), `amazon`, `mix` (a YouTube Mix's
   first 50), `server` (more than 500). `sourceTotal`: how many songs the list
   has where it came from (a Spotify playlist), when more than are listed, else
-  0. Of several links: `links` (else null) is what each gave,
+  0. `unreadable`: how many songs of the list yt-dlp could not read at all
+  (protected, deleted, not available to the server) and left out of `items`;
+  the apps say so above the checklist. Of several links: `links` (else null) is what each gave,
   `[{ url, name, songs, listed, truncated, sourceTotal, single?, error? }]`
   (`songs` those taken, `listed` those the link had, before the ones an
   earlier link had), and `truncated` is `links` when one failed or was cut

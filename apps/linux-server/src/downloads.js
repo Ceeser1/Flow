@@ -64,7 +64,7 @@ const { MAX_COOKIES, cookieSites, cookiesFor } = require('@flow/core/cookies');
 const { splitLinks, joinLinks } = require('@flow/core/text');
 const { writeJsonAtomic, readJson } = require('@flow/core/jsonFile');
 const { MP3_QUALITIES } = require('@flow/core/formats');
-const { isPrivateIp } = require('@flow/core/address');
+const { isPrivateIp, plainIp } = require('@flow/core/address');
 const { coverVersion } = require('@flow/core/cover');
 const { MAX_QUERY } = require('@flow/core/songSearch');
 const { albumFor } = require('@flow/core/libraryModel');
@@ -120,8 +120,9 @@ function checkLink(text) {
   }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new DownloadError(400, 'Only web links (http or https) can be downloaded.');
   if (u.username || u.password) throw new DownloadError(400, 'Links with a user name or password in them are not downloaded.');
-  const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase();
-  const local = /^(localhost|.*\.localhost|.*\.local|.*\.lan|.*\.home\.arpa|.*\.internal)$/.test(host) || !host.includes('.') && !net.isIP(host);
+  // An IPv4 address written as an IPv6 one ([::ffff:127.0.0.1]) is that IPv4 address.
+  const host = plainIp(u.hostname.replace(/^\[|\]$/g, ''));
+  const local =/^(localhost|.*\.localhost|.*\.local|.*\.lan|.*\.home\.arpa|.*\.internal)$/.test(host) || !host.includes('.') && !net.isIP(host);
   const v4 = net.isIPv4(host) ? host.split('.').map(Number) : null;
   const special = v4 ? (v4[0] === 0 || (v4[0] === 169 && v4[1] === 254) || v4[0] >= 224) : (net.isIPv6(host) && (host === '::' || /^fe[89ab]/.test(host)));
   if (local || (net.isIP(host) && (isPrivateIp(host) || special))) {
@@ -586,6 +587,7 @@ function createDownloads({ config, library, tools, log = () => {} }) {
       let kind = batch.source.kind;
       let truncated = false;
       let sourceTotal = 0;
+      let unreadable = 0;
       let links = null;
       if (batch.single) {
         const probed = await media.probe(batch.source.url, group.sub(), { knownArtists });
@@ -606,6 +608,7 @@ function createDownloads({ config, library, tools, log = () => {} }) {
           items = result.items.slice(0, MAX_ITEMS).map(itemOf);
           truncated = cutAt(result);
           sourceTotal = Number(result.sourceTotal) || 0;
+          unreadable = Number(result.unreadable) || 0;
           links = result.links || null;
           name = result.name;
           kind = String(result.source || '').toLowerCase();
@@ -625,7 +628,7 @@ function createDownloads({ config, library, tools, log = () => {} }) {
       // A list for an app that chooses its songs waits for its choice (choose).
       const state = batch.review && !batch.single ? 'review' : 'ready';
       if (state === 'ready') for (const item of items) delete item.match;
-      Object.assign(batch, { state, items, truncated, sourceTotal, error: '' });
+      Object.assign(batch, { state, items, truncated, sourceTotal, unreadable, error: '' });
       if (links) batch.links = links;
       batch.source.name = cleanText(name, 200) || 'Download';
       batch.source.kind = kind;
@@ -817,6 +820,8 @@ function createDownloads({ config, library, tools, log = () => {} }) {
       truncated: batch.truncated || false,
       // How many songs the list has where it came from (Spotify), when more than are listed.
       sourceTotal: batch.sourceTotal || 0,
+      // Songs of the list yt-dlp could not read (protected, gone): left out, and said so.
+      unreadable: batch.unreadable || 0,
       // Several links read as one: what each gave ([{ url, name, songs, listed, truncated, sourceTotal, error? }]).
       links: batch.links || null,
       options: batch.options,
@@ -1111,6 +1116,7 @@ function createDownloads({ config, library, tools, log = () => {} }) {
         sourceUrl: result.sourceUrl || link,
         truncated: cutAt(result),
         sourceTotal: Number(result.sourceTotal) || 0,
+        unreadable: Number(result.unreadable) || 0,
         ...(result.links ? { links: result.links } : {}),
         items,
       };

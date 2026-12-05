@@ -108,14 +108,72 @@ function open() {
   return { dir, env: envFor(dir), close: () => removeDir(dir) };
 }
 
+// A run that replaces the tool's own file (the app's daily `yt-dlp -U`)
+// must be alone: a yt-dlp that is running, or starts, while its file is
+// swapped reads the new file with the old program and ends with "zlib.error
+// ... incorrect header check" (its modules are loaded from the file as they
+// are needed), which showed as "Download failed" for a link pasted, or a
+// download carried on, right after Flow started. So such a run waits for a
+// moment in which no other run is under way (holding no one up while it
+// waits), and the runs started while it works wait until it is over.
+let active = 0;
+let alone = null;
+const idle = [];
+
+// Another process that replaces the tool (a Flow Server's yt-dlp update,
+// toolUpdateGate.js): { held(): it is at it now, active(count): the runs
+// under way here }. One at a time; `only`: taken away only if still that one.
+let outside = null;
+
+function setOutside(hooks, only = null) {
+  if (hooks || !only || outside === only) outside = hooks;
+}
+
+function ended() {
+  active -= 1;
+  if (outside) outside.active(active);
+  if (!active) for (const fn of idle.splice(0)) fn();
+}
+
 /** Runs `fn(env)` with a temp folder of its own, removing the folder after. */
 async function withTemp(fn) {
+  for (;;) {
+    while (alone) await alone;
+    // Nothing is waited for between this look and the count below: the
+    // other process sees this run, or this run sees the other process.
+    if (!outside || !outside.held()) break;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  active += 1;
+  if (outside) outside.active(active);
+  let t = null;
+  try {
+    t = open();
+    return await fn(t.env);
+  } finally {
+    ended();
+    if (t) await t.close();
+  }
+}
+
+/**
+ * As withTemp, for a run that replaces the tool itself: it starts once no
+ * other run is under way, and every run asked for meanwhile starts after it.
+ */
+async function withTempAlone(fn) {
+  while (active || alone) await (alone || new Promise((resolve) => idle.push(resolve)));
+  let over;
+  alone = new Promise((resolve) => {
+    over = resolve;
+  });
   const t = open();
   try {
     return await fn(t.env);
   } finally {
+    alone = null;
+    over();
     await t.close();
   }
 }
 
-module.exports = { open, withTemp, sweep, envFor, baseDir, FOLDER };
+module.exports = { open, withTemp, withTempAlone, setOutside, sweep, envFor, baseDir, FOLDER };

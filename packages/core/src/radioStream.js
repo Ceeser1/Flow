@@ -63,7 +63,15 @@ function streamError(code, vars = {}) {
 
 /** Addresses a Flow Server's relay never asks (itself, the machine's own services, link-local). */
 function isOwnAddress(ip) {
-  const a = String(ip || '').toLowerCase().replace(/^::ffff:/, '');
+  let a = String(ip || '').toLowerCase().replace(/^::ffff:/, '');
+  // An IPv4 address inside an IPv6 one as a link's host comes out of URL:
+  // [::ffff:127.0.0.1] is ::ffff:7f00:1 there.
+  const mapped = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(a);
+  if (mapped && a !== String(ip || '').toLowerCase()) {
+    const hi = parseInt(mapped[1], 16);
+    const lo = parseInt(mapped[2], 16);
+    a = `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+  }
   if (net.isIPv4(a)) {
     const [x, y] = a.split('.').map(Number);
     return x === 127 || x === 0 || (x === 169 && y === 254);
@@ -316,7 +324,12 @@ function openStream(raw, {
       if (rest.length) socket.unshift(rest);
       const chunked = /chunked/i.test(headers['transfer-encoding'] || '');
       const body = chunked ? socket.pipe(new Dechunk()) : socket;
-      if (chunked) socket.on('error', (err) => body.destroy(err));
+      if (chunked) {
+        socket.on('error', (err) => body.destroy(err));
+        // A bad chunk line can come with the head itself, before any reader
+        // listens: without a listener here it would end the whole program.
+        body.on('error', () => socket.destroy());
+      }
       socket.setTimeout(QUIET_MS, () => socket.destroy(streamError('quiet')));
       resolve({
         status, headers, url: href, body, socket,
@@ -433,6 +446,8 @@ async function relay(url, res, {
   if (sound !== s.body) s.body.on('error', (err) => sound.destroy(err));
   sound.pipe(res);
   sound.on('error', () => res.destroy());
+  // Broken before this listened (see openStream): no sound will come.
+  if (s.body.destroyed || sound.destroyed) res.destroy();
   res.on('close', () => s.socket.destroy());
   s.body.resume();
 }

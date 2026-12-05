@@ -51,12 +51,14 @@ const PlaylistPage = {
     $('plShuffle').onclick = () => Player.setShuffle(!Player.queue.shuffle);
     $('plPlay').onclick = () => Player.togglePlaylist(this.id);
     $('plOffline').onclick = async () => {
-      const on = !Store.isOffline(this.id);
+      // The list this was pressed on: the page may show another by the time the question is answered.
+      const id = this.id;
+      const on = !Store.isOffline(id);
       // The phone's is only an icon: it asks either way, what it is about to do.
       if (Store.uiMode === 'mobile') {
-        const p = Store.playlist(this.id);
-        const total = Store.rowsOf(this.id).length;
-        const name = this.id === 'all' ? T('common.allSongs') : (p ? p.name : T('playlist.download.thisPlaylistName'));
+        const p = Store.playlist(id);
+        const total = Store.rowsOf(id).length;
+        const name = id === 'all' ? T('common.allSongs') : (p ? p.name : T('playlist.download.thisPlaylistName'));
         const ok = await confirmDialog(on ? {
           title: T('common.download'),
           message: T(`playlist.download.text.${Store.hereKey}`, { songs: Util.plural(total, 'song'), playlist: name }),
@@ -68,11 +70,11 @@ const PlaylistPage = {
           danger: true,
         });
         if (!ok) return;
-      } else if (on && Store.isAllSongs(this.id)) {
+      } else if (on && Store.isAllSongs(id)) {
         // All Songs is the whole library (a profile's part of it may be most
         // of it): ask before it starts coming down.
-        const total = Store.rowsOf(this.id).length;
-        const p = Store.playlist(this.id);
+        const total = Store.rowsOf(id).length;
+        const p = Store.playlist(id);
         const ok = await confirmDialog({
           title: T('playlist.downloadAll.title'),
           message: p && p.isFrom ? T('playlist.downloadAll.text.from', { count: total, playlist: p.menuName }) : T('playlist.downloadAll.text', { count: total }),
@@ -80,7 +82,7 @@ const PlaylistPage = {
         });
         if (!ok) return;
       }
-      attempt(() => window.flow.setOffline(this.id, on));
+      attempt(() => window.flow.setOffline(id, on));
     };
     // An imported playlist's Update (4.0): its source read again in the background (playlistUpdate.js).
     $('plUpdate').onclick = () => PlaylistUpdate.check(Store.playlist(this.id));
@@ -318,7 +320,12 @@ const PlaylistPage = {
   },
 
   orderedIds(id) {
-    return this.rowsFor(id).map((r) => r.song.id);
+    const rows = this.rowsFor(id);
+    if (rows.length) return rows.map((r) => r.song.id);
+    // A search that finds nothing is no list to play from: the songs go on
+    // as without it (the music stopped at the song's end before).
+    const view = this._view(id);
+    return this._picked(this._ordered(id, view.sort), view.field).map((r) => r.song.id);
   },
 
   /** A list whose songs follow what was listened to: a listening trend list, or a smart playlist (its rules may count plays). */
@@ -1038,8 +1045,11 @@ const PlaylistPage = {
         else await window.flow.removeServerDownload(song.id);
         return true;
       });
-      if (done) deleted += 1;
-      else {
+      if (done) {
+        deleted += 1;
+        // Only the copy here is gone: a song of the server's that was playing goes on from the server.
+        if (token && !song.isDevice) Player.resumeStreamed(token);
+      } else {
         Player.resume(token);
         break;
       }

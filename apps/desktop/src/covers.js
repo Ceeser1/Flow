@@ -317,8 +317,12 @@ function createFiller({ skip = () => false } = {}) {
         await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
       }
     } finally {
-      flushResults();
-      running = false;
+      // A save that fails (a full disk) must not leave this running for good.
+      try {
+        flushResults();
+      } finally {
+        running = false;
+      }
     }
     if (again) {
       again = false;

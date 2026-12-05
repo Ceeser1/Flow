@@ -909,6 +909,10 @@ settings.server.profile.delete.text
   en: Delete the profile "{profile}"? All its playlists, favorites and listening stats will be gone, on every device. The songs stay for everyone.
   de: Profil „{profile}“ löschen? Alle Playlists, Favoriten und Hörstatistiken sind dann auf jedem Gerät weg. Die Songs bleiben für alle.
 
+settings.server.profile.delete.error.enterPin
+  en: Enter the profile's PIN to delete it.
+  de: Gib die PIN des Profils ein, um es zu löschen.
+
 # ── Settings › Media Management ──
 
 settings.media.heading
@@ -1998,6 +2002,16 @@ import.list.mixFirst50
   en: A Mix never ends: its first 50 songs are listed.
   de: Ein Mix endet nie: Seine ersten 50 Songs sind gelistet.
 
+# Songs of the pasted list that could not be read at all (SoundCloud: DRM protected,
+# deleted, not available here): they are not in the checklist.
+import.list.unreadable.one
+  en: 1 song of this list is unreadable or protected and is not listed.
+  de: 1 Song dieser Liste ist nicht lesbar oder geschützt und fehlt hier.
+
+import.list.unreadable.many
+  en: {count} songs of this list are unreadable or protected and are not listed.
+  de: {count} Songs dieser Liste sind nicht lesbar oder geschützt und fehlen hier.
+
 # Several links pasted at once ("a, b, c"), read as one list: under its name, then a line
 # for each link that could not be read or was cut short. {name} is that link's list.
 import.list.fromLinks
@@ -2267,6 +2281,10 @@ import.song.finish.tooltip
 import.song.notSaved
   en: "{song}" could not be saved: {reason}
   de: „{song}“ konnte nicht gespeichert werden: {reason}
+
+import.songs.notSaved
+  en: {count} songs could not be saved and stay here to try again: {reason}
+  de: {count} Songs konnten nicht gespeichert werden und bleiben hier für einen neuen Versuch: {reason}
 
 import.song.lyricsNotSaved
   en: The lyrics of "{song}" could not be saved: {reason}

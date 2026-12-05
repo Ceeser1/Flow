@@ -115,6 +115,7 @@ function moveMusic({ config, from, log = () => {} }) {
   if (!fs.existsSync(src)) throw new Error(`${src} is not there (any more).`);
 
   const moved = new Map();
+  const movedLower = new Map();
   const failed = [];
   let renamed = 0;
   for (const file of filesIn(src)) {
@@ -123,6 +124,7 @@ function moveMusic({ config, from, log = () => {} }) {
     try {
       moveFile(file, to);
       moved.set(key(file), to);
+      movedLower.set(path.resolve(file).toLowerCase(), to);
       if (to !== want) renamed += 1;
     } catch (err) {
       failed.push({ file, error: err.message });
@@ -141,7 +143,9 @@ function moveMusic({ config, from, log = () => {} }) {
     }
     if (Array.isArray(raw.ignoredFiles)) {
       raw.ignoredFiles = raw.ignoredFiles.map((f) => {
-        const to = moved.get(key(f));
+        // Kept in lower case on every system (libraryModel.js), so looked
+        // up that way: on Linux the files' own names have capitals.
+        const to = movedLower.get(path.resolve(String(f)).toLowerCase());
         return to ? to.toLowerCase() : f;
       });
     }

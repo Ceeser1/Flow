@@ -90,8 +90,12 @@ function createFiller(library, model, enabled) {
         if (results.length >= BATCH || Date.now() - lastSave > BATCH_MS) flush();
       }
     } finally {
-      flush();
-      running = false;
+      // A save that fails (a full disk) must not leave this running for good.
+      try {
+        flush();
+      } finally {
+        running = false;
+      }
     }
     if (again) {
       again = false;

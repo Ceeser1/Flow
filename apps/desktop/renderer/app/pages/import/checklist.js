@@ -253,6 +253,10 @@ extend(ImportBatch, {
     } else if (l.truncated === 'mix') {
       notes.appendChild(h('span.import__warn-text', T('import.list.mixFirst50')));
     }
+    // Songs the list has that could not be read (protected, gone): not in it, and said so.
+    if (l.unreadable > 0) {
+      notes.appendChild(h('span.import__warn-text', T(l.unreadable === 1 ? 'import.list.unreadable.one' : 'import.list.unreadable.many', { count: l.unreadable })));
+    }
     if (this.state !== 'review') {
       const hint = this._wholeOnly()
         ? T('import.list.hint.phone')

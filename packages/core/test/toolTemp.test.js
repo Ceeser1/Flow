@@ -67,3 +67,61 @@ test('the sweep removes old run folders of a Flow that is gone, never newer ones
   assert.equal(fs.existsSync(ours), true);
   for (const dir of [fresh, ours]) fs.rmSync(dir, { recursive: true, force: true });
 });
+
+// The app's daily `yt-dlp -U` swaps yt-dlp's file: a yt-dlp running or
+// starting at that moment failed with "zlib.error ... incorrect header check".
+
+test('a run that replaces the tool waits for the runs under way, and holds up no run while it waits', async () => {
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const log = [];
+  const run = (name, ms) => toolTemp.withTemp(async () => {
+    log.push(`${name} starts`);
+    await wait(ms);
+    log.push(`${name} ends`);
+    return name;
+  });
+  const a = run('a', 120);
+  const update = toolTemp.withTempAlone(async (env) => {
+    log.push('update starts');
+    assert.ok(fs.existsSync(env.TMP));
+    await wait(80);
+    log.push('update ends');
+    return 'updated';
+  });
+  await wait(30);
+  // Asked for while the update still waits for `a`: not held up by it.
+  const b = run('b', 150);
+  await wait(10);
+  assert.deepEqual(log, ['a starts', 'b starts']);
+  assert.equal(await update, 'updated');
+  assert.deepEqual(log, ['a starts', 'b starts', 'a ends', 'b ends', 'update starts', 'update ends']);
+  assert.deepEqual(await Promise.all([a, b]), ['a', 'b']);
+});
+
+test('runs asked for while the tool is replaced start once that is over, also when it failed', async () => {
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const log = [];
+  const update = toolTemp.withTempAlone(async () => {
+    log.push('update starts');
+    await wait(100);
+    log.push('update ends');
+    throw new Error('no connection');
+  });
+  await wait(20);
+  const c = toolTemp.withTemp(async () => {
+    log.push('c starts');
+    return 3;
+  });
+  const d = toolTemp.withTempAlone(async () => {
+    log.push('second update starts');
+    return 4;
+  });
+  await assert.rejects(update, /no connection/);
+  assert.equal(await c, 3);
+  assert.equal(await d, 4);
+  assert.deepEqual(log.slice(0, 2), ['update starts', 'update ends']);
+  assert.deepEqual(log.slice(2).sort(), ['c starts', 'second update starts']);
+  // Nothing left waiting or counted: a run right after starts at once.
+  assert.equal(await toolTemp.withTemp(async () => 5), 5);
+  assert.equal(await toolTemp.withTempAlone(async () => 6), 6);
+});

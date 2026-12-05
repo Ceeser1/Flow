@@ -1703,6 +1703,17 @@ function createRemote(env) {
    */
   function flush() {
     if (flushing) return flushing;
+    // What this run set out to send (by cid), and whether a change came into
+    // the queue behind it: that one is sent right after, instead of waiting
+    // for whatever asks for the next flush.
+    let seen = null;
+    let late = false;
+    // The server changed under a run (another address in Settings, Switch
+    // server): what it set out to send belongs to the one left, whose queue is
+    // parked with it (adoptServer), so the run ends there. It went on with the
+    // new server before, sending it the other one's changes and songs.
+    const gen = generation;
+    const moved = () => gen !== generation;
     flushing = (async () => {
       if (status.state !== 'online' || (!sync.queue.some(mine) && !tiedWaiting.length)) return;
       existingChoice = null;
@@ -1716,6 +1727,7 @@ function createRemote(env) {
       const deleted = [];
       let askShared = false;
       const sendBatch = async () => {
+        if (moved()) batch = [];
         if (!batch.length) return;
         const sending = batch;
         batch = [];
@@ -1724,6 +1736,8 @@ function createRemote(env) {
         if (copyOurs()) json.rev = cache.rev;
         if (statsOurs()) json.srev = cache.stats.rev;
         const res = await call('/api/commands', { method: 'POST', json, timeout: 60000 });
+        // An answer of the server left: its copy and queue are no longer the ones here.
+        if (moved()) return;
         if (res.stats) takeStats(res.stats);
         if (res.changes) takeChanges(res.changes);
         const byCid = new Map((res.results || []).map((r) => [r.cid, r]));
@@ -1759,9 +1773,10 @@ function createRemote(env) {
         canTransfer = uploads ? await transfersAllowed() : true;
         const pass = sync.queue.slice();
         const inPass = new Set(pass.map((c) => c.cid));
+        seen = inPass;
         for (let i = 0; i < pass.length; i += 1) {
           const c = pass[i];
-          if (status.state !== 'online') break;
+          if (status.state !== 'online' || moved()) break;
           if (!mine(c)) continue;
           if (c.type === 'upload') {
             // Asked again before each song: the setting or the network may change midway.
@@ -1771,8 +1786,10 @@ function createRemote(env) {
               continue;
             }
             await sendBatch();
+            if (moved()) break;
             uploadNo += 1;
             await uploadOne(c, uploadNo, uploads);
+            if (moved()) break;
             // An upload may queue a change of its own (the names from here, askExisting): sent in this pass too.
             for (const x of sync.queue) {
               if (!inPass.has(x.cid)) {
@@ -1798,6 +1815,7 @@ function createRemote(env) {
               continue;
             }
             await sendBatch();
+            if (moved()) break;
             await trimOne(c);
             continue;
           }
@@ -1805,6 +1823,12 @@ function createRemote(env) {
           if (batch.length >= 200) await sendBatch();
         }
         await sendBatch();
+        // The new server's own run comes with its connection (afterConnect) or right after this one.
+        if (moved()) {
+          // The upload or trim it showed was for the server left.
+          status.transfer = '';
+          return;
+        }
         if (askShared) loadShared().catch(() => {});
         if (deleted.length) {
           const ids = new Set(deleted);
@@ -1829,16 +1853,22 @@ function createRemote(env) {
         afterServerChange();
       } catch (err) {
         status.transfer = '';
-        wentWrong(err);
+        // A request to the server left that failed late (timed out, signed out
+        // there) says nothing about the one in use now: it took that one's
+        // connection down, or its sign-in away.
+        if (!moved()) wentWrong(err);
+        else if (!(err instanceof AuthError) && !(err instanceof OfflineError)) hooks.onNotice(err.message, 'error');
       } finally {
         knownSong = null;
         // What the songs going up left to save (saveSyncSoon).
         if (syncSaveTimer) saveSync();
         refreshView();
         reportProblems();
+        late = !!seen && sync.queue.some((c) => mine(c) && !seen.has(c.cid));
       }
     })().finally(() => {
       flushing = null;
+      if ((late || moved()) && status.state === 'online') flushSoon();
     });
     return flushing;
   }
@@ -1861,9 +1891,12 @@ function createRemote(env) {
     status.transfer = tr('sync.transfer.trimming', 'Trimming on the server: {song}', { song: label });
     status.transferUp = false;
     emitStatus();
+    const gen = generation;
     const r = await request(conn.base, `/api/songs/${encodeURIComponent(cmd.songId)}/trim`, {
       method: 'POST', json: { start: cmd.start, end: cmd.end, base: cmd.base || '', cut: cmd.cut }, token: conn.token, timeout: 5 * 60 * 1000,
     });
+    // The server changed meanwhile: the trim waits in the queue of the one left (the same cut is not made twice).
+    if (gen !== generation) return;
     if (r.status === 401) throw new AuthError(tr('connection.signedOut', 'Signed out.'));
     sync.queue = sync.queue.filter((c) => c.cid !== cmd.cid);
     if (r.status === 200 && r.json) {
@@ -2095,6 +2128,7 @@ function createRemote(env) {
 
   /** One song up to the server. Its local file stays or goes by "Keep local files after server upload". */
   async function uploadOne(cmd, number, total) {
+    const gen = generation;
     const local = model.songById(library.get(), cmd.localId);
     const drop = () => {
       sync.queue = sync.queue.filter((c) => c.cid !== cmd.cid);
@@ -2161,6 +2195,9 @@ function createRemote(env) {
         emitStatus();
       },
     });
+    // The server changed meanwhile: this answer is the one left's, and the
+    // upload waits in its queue (it has the song by then, and says so).
+    if (gen !== generation) return;
     if (r.status === 401) throw new AuthError(tr('connection.signedOut', 'Signed out.'));
     if (r.status !== 200 || !r.json) {
       // Refused for good (a format the server does not take, no room): the song
@@ -4167,14 +4204,14 @@ function createRemote(env) {
     return sync.profile;
   }
 
-  /** Deletes the signed-in profile: its playlists, favourites and stats. */
-  async function deleteProfile() {
+  /** Deletes the signed-in profile: its playlists, favourites and stats. `pin`: its current one (older servers do not ask for it). */
+  async function deleteProfile(pin = '') {
     requireProfiles();
     const gone = currentProfile();
     if (!gone) throw new Error(tr('connection.profiles.loginFirst', 'Log in to a profile first.'));
     // A song renamed or deleted in it still counts.
     await sendWaiting();
-    await call('/api/profiles/delete', { method: 'POST', json: {} });
+    await call('/api/profiles/delete', { method: 'POST', json: { pin: String(pin || '') } });
     sync.queue = sync.queue.filter((c) => SHARED_TYPES.has(c.type) || c.profile !== gone);
     for (const [pid, keep] of Object.entries(sync.offlineKeep)) {
       if (keep.profile !== gone) continue;

@@ -347,6 +347,7 @@ function createAdminRoutes({
       log(`${me.name} restored the backup ${body.name}`);
       return sendJson(res, 200, { ...r, rev: library.rev });
     }
+    throw new HttpError(404, 'Nothing here.');
   }
 
   /** The master admin changes the server password, or takes it away (levels 1 and 2). */
@@ -371,7 +372,7 @@ function createAdminRoutes({
     }
     config.set({ password, tokens: [] });
     log(`${me.name} ${password ? 'changed' : 'took away'} the server password; every device was signed out`);
-    const token = entry && issueToken ? issueToken(entry.device, me.id, null, entry.client) : '';
+    const token = entry && issueToken ? issueToken(entry.device, me.id, null, entry.client, true) : '';
     return sendJson(res, 200, { token });
   }
 

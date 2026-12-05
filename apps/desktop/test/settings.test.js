@@ -80,6 +80,11 @@ test('moved files keep their subfolders, and a name taken gets a number', () => 
   assert.deepEqual(plan.map((x) => path.relative(neu, x.to)), [
     'A - One.mp3', path.join('Sub', 'B - Two.opus'), 'A - Three (2).m4a', path.join('Sub', 'A - One.mp3'),
   ]);
+  // A look at the disk gets the name as it is written too: on Linux a file
+  // is not found under its name in lower case, and would be overwritten.
+  const asWritten = new Set([path.join(neu, 'A - Three.m4a')]);
+  const onDisk = planMoves(files, old, neu, (lower, real) => asWritten.has(real));
+  assert.equal(path.relative(neu, onDisk[2].to), 'A - Three (2).m4a');
 });
 
 test('the loudness is read from the summary of ffmpeg\'s ebur128', () => {

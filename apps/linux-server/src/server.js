@@ -18,6 +18,7 @@ const { createLyricsStore } = require('./lyrics');
 const { createAlexa } = require('./alexa');
 const model = require('@flow/core/libraryModel');
 const tools = require('./tools');
+const toolUpdateGate = require('@flow/core/toolUpdateGate');
 const tailscaleMod = require('./tailscale');
 const { startDiscovery } = require('./discovery');
 const { DISCOVERY_PORT } = require('@flow/core/discovery');
@@ -45,6 +46,8 @@ async function startServer(opts = {}) {
   const config = configMod.open({ home: opts.home, music: opts.music });
   const library = createLibrary(config, log, {
     coverDeps: opts.coverDeps || null, convertQuietMs: opts.convertQuietMs, lookupInfo: opts.lookupInfo || null,
+    // Tests: the drive the music folder lies on (library.js scan).
+    ...(opts.deviceOf ? { deviceOf: opts.deviceOf } : {}),
   });
   // The Tailscale address, looked for again now and then: Tailscale may come
   // up after the server does when the machine boots.
@@ -125,6 +128,9 @@ async function startServer(opts = {}) {
   // once through an app's "Synchronize now").
   await lookForTailscale();
   await library.scan().catch((err) => log(`Scan failed: ${err.message}`));
+  // yt-dlp is updated by another process (the Windows server's runner, the
+  // Linux timer): it waits for this server's downloads, and they for it.
+  const updateGate = toolUpdateGate.serve(config.home);
   library.queueLoudness();
   library.queueCovers();
   library.queueInfo();
@@ -166,6 +172,7 @@ async function startServer(opts = {}) {
       clearTimeout(stampTimer);
       stampTimer = -1;
       downloads.stop();
+      updateGate.close();
       backups.stop();
       sessions.stop();
       push.stop();

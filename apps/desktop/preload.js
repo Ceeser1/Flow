@@ -143,7 +143,7 @@ contextBridge.exposeInMainWorld('flow', {
   profileLogout: () => call('server:profileLogout'),
   profileRename: (name, pin) => call('server:profileRename', { name, pin }),
   profilePin: (pin, newPin) => call('server:profilePin', { pin, newPin }),
-  profileDelete: () => call('server:profileDelete'),
+  profileDelete: (pin) => call('server:profileDelete', { pin }),
   // Administration (3.5): an admins' route, and the master's password change.
   admin: (route, body) => call('server:admin', { route, body }),
   changeServerPassword: (args) => call('server:changePassword', args),

@@ -304,6 +304,12 @@ const Player = {
     });
     e.on('error', (status, kind) => {
       if (!this.currentId || !e.loaded) return;
+      // In a song transition the song going out is over with that (it never
+      // ends now): the one coming in takes over, as when it ends.
+      if (this.fade && !this.remote) {
+        this._promote();
+        return;
+      }
       const song = Store.song(this.currentId);
       if ((status === 401 || status === 403) && song && !song.file && this._signedOut(song)) return;
       let why = song && !song.file ? T('common.serverFailed') : T('player.toast.couldNotPlay.fileGone');
@@ -816,7 +822,10 @@ const Player = {
     }
     this._cancelFade();
     const d = this.engine.duration || 0;
-    this.engine.seek(Math.max(0, Math.min(d ? d - 0.05 : seconds, seconds)));
+    const to = Math.max(0, Math.min(d ? d - 0.05 : seconds, seconds));
+    this.engine.seek(to);
+    // A song still loading that starts further in: this is the place it goes to now.
+    if (this._pendingSeek !== null) this._pendingSeek = to;
     this._drawTime();
     for (const fn of this._seekListeners) fn();
   },
@@ -910,10 +919,35 @@ const Player = {
     return token;
   },
 
+  /** After release(): the song again, where it was. */
   resume(token) {
     if (!token || !Store.song(token.songId)) return;
+    // Another song was started meanwhile (moving the music folder takes minutes), playback was
+    // stopped, or a jam joined: left alone, never pulled back to the old song.
+    if (this.remote || this.currentId !== token.songId || this.engine.loaded) return;
     this.load(token.songId, token.contextId,
       { autoplay: token.playing, position: token.position, keepSession: true, fromQueue: true });
+  },
+
+  /**
+   * After release(): the song's copy here was deleted, the song itself is
+   * still the server's (Delete from this device). It goes on from the server
+   * as soon as the library says the file is gone; without this the song stayed
+   * in the bar with nothing loaded and Play did nothing.
+   */
+  async resumeStreamed(token) {
+    if (!token) return;
+    for (let i = 0; i < 60; i += 1) {
+      const song = Store.song(token.songId);
+      if (!song) return;
+      if (!song.file) break;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    // Another song was started meanwhile: left alone.
+    if (this.currentId !== token.songId || this.engine.loaded) return;
+    this._letGo = null;
+    const song = Store.song(token.songId);
+    if (song && !song.file) this.resume(token);
   },
 
   // ---- remote mode (in another device's session) ----
@@ -1631,7 +1665,9 @@ const Player = {
         track.removeEventListener('pointercancel', up);
         this._dragging = false;
         track.classList.remove('timeline--dragging');
-        this.seek(timeAt(ev.clientX));
+        // A touch the system took away has no place of its own: the song stays where it is.
+        if (ev.type === 'pointercancel') this._drawTime();
+        else this.seek(timeAt(ev.clientX));
       };
       track.addEventListener('pointermove', move);
       track.addEventListener('pointerup', up);
