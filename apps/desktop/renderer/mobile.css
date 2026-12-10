@@ -94,7 +94,9 @@ body.mobile .menu {
   box-shadow: none;
 }
 
-body.mobile .menu > .brand { margin-top: calc(16px + var(--safe-top)); }
+/* The menu's scroll box (style.css) is no box here: its entries are the drawer's own, and the drawer scrolls. */
+body.mobile .menu__scroll { display: contents; overflow: visible; }
+body.mobile .menu__scroll > .brand { margin-top: calc(16px + var(--safe-top)); }
 
 body.mobile.drawer-open .menu {
   transform: none;

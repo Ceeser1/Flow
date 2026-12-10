@@ -188,9 +188,24 @@ button, input, select { font: inherit; color: inherit; }
   border-right: 1px solid #25252a;
   display: flex;
   flex-direction: column;
-  padding: 16px 12px 12px;
+  padding: 0 0 0 12px;
   min-height: 0;
 }
+
+/* Every entry of the menu in one box that scrolls as a whole, from the window's top to its bottom, the scroll bar
+   at the menu's right edge in the room of its padding (kept, so the entries are as wide with or without it). Each
+   list is as tall as its entries: none scrolls on its own. */
+.menu__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  padding: 16px 0 12px;
+}
+.menu__scroll > * { flex-shrink: 0; }
 
 .brand {
   display: flex;
@@ -292,11 +307,9 @@ button, input, select { font: inherit; color: inherit; }
 .settings-btn__icon { width: 100%; height: 100%; opacity: 0.7; transition: opacity 0.15s; }
 .settings-btn:hover .settings-btn__icon { opacity: 1; }
 
-/* Each list is as tall as its entries; when the menu is too short they shrink and scroll. */
+/* Each list is as tall as its entries; the menu scrolls as a whole (.menu__scroll). */
 .menu__subs {
-  flex: 0 1 auto;
-  min-height: 0;
-  overflow-y: auto;
+  flex: none;
   margin: 2px 0 0;
   padding: 2px 0 2px 22px;
 }

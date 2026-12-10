@@ -32,6 +32,9 @@
   <aside class="menu">
     <!-- The menu's background texture (menuBg.js builds and moves it when Settings' Show a Menu background is on). -->
     <div id="menuBg" class="menubg menubg--menu" aria-hidden="true" hidden></div>
+    <!-- All of the menu's entries scroll together, with one scroll bar (the texture stays put behind them). On the phone
+         layout it is no box of its own (mobile.css): the drawer itself scrolls there. -->
+    <div class="menu__scroll">
     <div class="brand">
       <span class="brand__name">Flow</span>
       <button id="menuSettings" class="settings-btn" type="button" title="Settings" aria-label="Settings" data-i18n-aria-label="common.settings" data-i18n-title="common.settings"></button>
@@ -62,6 +65,7 @@
     <!-- The lists made from how you listen (smartLists.js), closed until opened. -->
     <button id="menuTrend" class="menu__item" type="button"></button>
     <nav id="menuTrendList" class="menu__subs" aria-label="Your listening trend" hidden data-i18n-aria-label="common.yourListeningTrend"></nav>
+    </div>
   </aside>
 
   <!-- ===== Content ===== -->
