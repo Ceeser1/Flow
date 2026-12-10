@@ -72,6 +72,7 @@ const SettingsPanel = {
       if (this.modal) this._drawAdmin();
       if (this.modal) Stats.soon();
       if (this.modal && this._jamNote) this._jamNote();
+      if (this.modal && this._drawAlexa) this._drawAlexa();
     });
     // Lyrics kept, or the background lookups moved on (4.0).
     if (window.flow.onLyricsChanged) {
@@ -432,6 +433,17 @@ const SettingsPanel = {
   },
 
   _openScreen(title) {
+    // The wide layout has no screens: its category is unfolded and scrolled
+    // to (the web player's connect form asks for the profile this way).
+    if (!document.body.classList.contains('mobile')) {
+      const head = title && this.modal
+        ? [...this.modal.el.querySelectorAll('.settings__section')].find((n) => [...n.childNodes].some((c) => c.textContent === title))
+        : null;
+      if (!head) return;
+      if (head.getAttribute('aria-expanded') === 'false') head.click();
+      head.scrollIntoView({ block: 'start' });
+      return;
+    }
     this._screen = title;
     if ((title || '') !== Store.settings.settingsCategory) Store.saveSettings({ settingsCategory: title || '' });
     this._screenList.hidden = !!title;

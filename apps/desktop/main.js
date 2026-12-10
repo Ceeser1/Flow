@@ -543,6 +543,8 @@ handle('guest:call', ({ action, args = {} }) => {
 
 // Sharing the server by QR code (4.0): the link, a link pasted, and a code's squares.
 handle('server:shareLink', () => remote.shareLink());
+// Alexa (5.5.0): the profile's paired Alexas, a code to pair one, one taken off.
+handle('server:alexa', ({ action, body }) => remote.alexa(String(action || ''), body));
 handle('server:connectLink', (text) => remote.connectLink(String(text || '')));
 handle('qr:encode', (text) => require('@flow/core/qr').encode(String(text || '')));
 
@@ -618,7 +620,10 @@ ipcMain.on('i18n:language', (event) => {
   event.returnValue = settings.get('language') || '';
 });
 ipcMain.on('settings:setSync', (event, patch) => {
-  settings.set(patch);
+  // The server's password never comes from the window, as in settings:set.
+  const clean = { ...(patch || {}) };
+  delete clean.serverSecret;
+  settings.set(clean);
   event.returnValue = true;
 });
 
@@ -635,6 +640,11 @@ handle('library:deleteGroup', (id) => actions.deleteGroup(id));
 handle('library:addToGroup', (arg) => actions.addToGroup(arg));
 handle('library:removeFromGroup', (arg) => actions.removeFromGroup(arg));
 handle('library:setPlaylistShared', (arg) => actions.setPlaylistShared(arg));
+handle('library:setPlaylistCollab', (arg) => actions.setPlaylistCollab(arg));
+handle('library:answerCollab', (arg) => actions.answerCollab(arg));
+handle('library:removeCollaborator', (arg) => actions.removeCollaborator(arg));
+handle('library:requestCollab', (arg) => actions.requestCollab(arg));
+handle('library:leaveCollab', (arg) => actions.leaveCollab(arg));
 handle('library:setFollowing', (arg) => actions.setFollowing(arg));
 handle('library:setGroupShared', (arg) => actions.setGroupShared(arg));
 handle('library:setGroupFollowing', (arg) => actions.setGroupFollowing(arg));
@@ -693,7 +703,7 @@ handle('server:profileCreate', ({ name, pin }) => remote.createProfile(name, pin
 handle('server:profileLogout', () => remote.logoutProfile());
 handle('server:profileRename', ({ name, pin }) => remote.renameProfile(name, pin));
 handle('server:profilePin', ({ pin, newPin }) => remote.changePin(pin, newPin));
-handle('server:profileDelete', () => remote.deleteProfile());
+handle('server:profileDelete', ({ pin } = {}) => remote.deleteProfile(pin));
 handle('server:admin', ({ route, body }) => remote.admin(route, body));
 handle('server:changePassword', (args) => remote.changeServerPassword(args || {}));
 // Active Sessions: a POST body, or nothing for the list.
@@ -1394,5 +1404,11 @@ app.on('window-all-closed', async () => {
   if (searchToken) searchToken.cancel();
   waveform.abort();
   if (downloadToken && downloadToken.cancel) downloadToken.cancel();
+  // A playlist being read for Update or looked at for an import: its yt-dlp
+  // goes with the app as well.
+  for (const token of [...checkTokens.values(), ...peekTokens.values()]) {
+    if (token && token.cancel) token.cancel();
+    else if (token) token.cancelled = true;
+  }
   app.quit();
 });

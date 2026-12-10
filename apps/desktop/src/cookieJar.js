@@ -13,6 +13,7 @@ const path = require('path');
 const paths = require('./paths');
 const tools = require('./tools');
 const { runProcess } = require('@flow/core/processRunner');
+const toolTemp = require('@flow/core/toolTemp');
 const { ytDlpError } = require('@flow/core/media');
 const { BROWSERS, cookieSites, cookiesFor } = require('@flow/core/cookies');
 const { tr } = require('@flow/core/lang');
@@ -80,9 +81,9 @@ async function siteCookies(url, browser) {
   try {
     // about:blank: yt-dlp reads the browser, writes the file and stops, with
     // no page fetched (it then says it cannot open about:, which is fine).
-    const r = await runProcess(exe, [
+    const r = await toolTemp.withTemp((env) => runProcess(exe, [
       '--ignore-config', '--no-warnings', '--cookies-from-browser', browser, '--cookies', file, '--simulate', 'about:blank',
-    ], null, null);
+    ], null, null, null, { env }));
     if (!fs.existsSync(file)) throw new Error(ytDlpError(r.stderrTail || []));
     return cookiesFor(fs.readFileSync(file, 'utf8'), sites);
   } finally {

@@ -1,0 +1,285 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "flo",
+      "intents": [
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": [
+            "help",
+            "what can i say",
+            "what can you do"
+          ]
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NavigateHomeIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.PauseIntent",
+          "samples": [
+            "pause",
+            "to pause",
+            "pause it",
+            "pause the music",
+            "to pause the music"
+          ]
+        },
+        {
+          "name": "AMAZON.ResumeIntent",
+          "samples": [
+            "resume",
+            "to resume",
+            "continue",
+            "to continue",
+            "keep playing",
+            "to keep playing",
+            "resume the music"
+          ]
+        },
+        {
+          "name": "AMAZON.NextIntent",
+          "samples": [
+            "next",
+            "next song",
+            "next track",
+            "skip",
+            "skip this song",
+            "to skip",
+            "to skip this song",
+            "to play the next song",
+            "play the next song"
+          ]
+        },
+        {
+          "name": "AMAZON.PreviousIntent",
+          "samples": [
+            "previous",
+            "previous song",
+            "previous track",
+            "go back",
+            "to go back",
+            "last song",
+            "to play the previous song",
+            "play the previous song"
+          ]
+        },
+        {
+          "name": "AMAZON.StartOverIntent",
+          "samples": [
+            "start over",
+            "to start over",
+            "from the beginning",
+            "restart the song",
+            "to restart the song"
+          ]
+        },
+        {
+          "name": "AMAZON.ShuffleOnIntent",
+          "samples": [
+            "shuffle on",
+            "turn on shuffle",
+            "to turn on shuffle",
+            "to shuffle",
+            "shuffle the songs"
+          ]
+        },
+        {
+          "name": "AMAZON.ShuffleOffIntent",
+          "samples": [
+            "shuffle off",
+            "turn off shuffle",
+            "to turn off shuffle",
+            "stop shuffling",
+            "to stop shuffling"
+          ]
+        },
+        {
+          "name": "AMAZON.LoopOnIntent",
+          "samples": [
+            "repeat on",
+            "turn on repeat",
+            "to turn on repeat"
+          ]
+        },
+        {
+          "name": "AMAZON.LoopOffIntent",
+          "samples": [
+            "repeat off",
+            "turn off repeat",
+            "to turn off repeat"
+          ]
+        },
+        {
+          "name": "VolumeUpIntent",
+          "samples": [
+            "louder",
+            "turn it up",
+            "to turn it up",
+            "turn up the volume",
+            "to turn up the volume",
+            "volume up",
+            "make it louder",
+            "to make it louder",
+            "a bit louder"
+          ]
+        },
+        {
+          "name": "VolumeDownIntent",
+          "samples": [
+            "quieter",
+            "softer",
+            "turn it down",
+            "to turn it down",
+            "turn down the volume",
+            "to turn down the volume",
+            "volume down",
+            "make it quieter",
+            "to make it quieter",
+            "a bit quieter"
+          ]
+        },
+        {
+          "name": "VolumeSetIntent",
+          "samples": [
+            "volume {percent}",
+            "volume to {percent}",
+            "volume {percent} percent",
+            "volume to {percent} percent",
+            "set the volume to {percent}",
+            "set the volume to {percent} percent",
+            "to set the volume to {percent}",
+            "to set the volume to {percent} percent"
+          ],
+          "slots": [
+            {
+              "name": "percent",
+              "type": "AMAZON.NUMBER"
+            }
+          ]
+        },
+        {
+          "name": "PlayPlaylistIntent",
+          "samples": [
+            "play playlist {playlist}",
+            "play the playlist {playlist}",
+            "play my playlist {playlist}",
+            "to play playlist {playlist}",
+            "to play the playlist {playlist}",
+            "to play my playlist {playlist}",
+            "start playlist {playlist}",
+            "to start playlist {playlist}",
+            "play {playlist}",
+            "to play {playlist}",
+            "put on {playlist}",
+            "to put on {playlist}"
+          ],
+          "slots": [
+            {
+              "name": "playlist",
+              "type": "AMAZON.SearchQuery"
+            }
+          ]
+        },
+        {
+          "name": "PlaySongIntent",
+          "samples": [
+            "play song {song}",
+            "play the song {song}",
+            "play title {song}",
+            "play the title {song}",
+            "play track {song}",
+            "play the track {song}",
+            "to play song {song}",
+            "to play the song {song}",
+            "to play title {song}",
+            "to play the title {song}",
+            "to play track {song}",
+            "to play the track {song}",
+            "start the song {song}",
+            "to start the song {song}"
+          ],
+          "slots": [
+            {
+              "name": "song",
+              "type": "AMAZON.SearchQuery"
+            }
+          ]
+        },
+        {
+          "name": "PlayAllIntent",
+          "samples": [
+            "play all songs",
+            "play all my songs",
+            "play everything",
+            "to play all songs",
+            "to play all my songs",
+            "to play everything",
+            "all songs"
+          ]
+        },
+        {
+          "name": "PlayFavouritesIntent",
+          "samples": [
+            "play my favourites",
+            "play my favorites",
+            "play favourites",
+            "play favorites",
+            "to play my favourites",
+            "to play my favorites",
+            "my favorites",
+            "my favourites"
+          ]
+        },
+        {
+          "name": "WhatsPlayingIntent",
+          "samples": [
+            "what's playing",
+            "what is playing",
+            "what's playing right now",
+            "what song is this",
+            "what's this song",
+            "what is this song",
+            "which song is playing",
+            "what's on"
+          ]
+        },
+        {
+          "name": "PairIntent",
+          "samples": [
+            "connect {code}",
+            "to connect {code}",
+            "connect with code {code}",
+            "to connect with code {code}",
+            "pair {code}",
+            "to pair {code}",
+            "code {code}",
+            "the code is {code}",
+            "connect",
+            "to connect",
+            "{code}"
+          ],
+          "slots": [
+            {
+              "name": "code",
+              "type": "AMAZON.FOUR_DIGIT_NUMBER"
+            }
+          ]
+        }
+      ],
+      "types": []
+    }
+  }
+}

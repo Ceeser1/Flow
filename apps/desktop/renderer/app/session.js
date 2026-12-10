@@ -828,6 +828,14 @@ const Session = {
    */
   _lost() {
     if (!this.mine) return;
+    // A guest of another server: its songs go with it, so nothing of it plays
+    // on here, and this app is no guest any more (as when it leaves).
+    if (this.guest) {
+      const name = this.mine.session.name;
+      this._out();
+      toast(T('sessions.toast.connectionLost.session', { session: name }), 'info');
+      return;
+    }
     if (this.isMember) {
       const name = this.mine.session.name;
       const keep = !!Player.remote && Player.remote.here && Player.remote.state.playing;
@@ -996,11 +1004,22 @@ const Session = {
         } else Player.playList(args.ids, args.contextName, null);
         break;
       case 'volume':
-        if (!Store.settings.sessionAllowVolume) break;
+      case 'volumeBy': {
+        // Alexa (5.5.0) is this profile's own voice: it changes the volume whether or not it is shared.
+        if (!Store.settings.sessionAllowVolume && !(from && from.alexa)) break;
+        // "Louder" (volumeBy): a step from where it is now.
+        const now = Store.can('volume') ? Player.volume : Number(this._mediaVolume);
+        const value = action === 'volume' ? Number(args.value) : (Number.isFinite(now) ? now : 0.5) + Number(args.delta || 0);
+        if (!Number.isFinite(value)) break;
+        const v = Math.min(1, Math.max(0, value));
         // The phone has no volume of its own in Flow: its media volume, as its buttons.
-        if (Store.can('volume')) Player.setVolume(Number(args.value));
-        else if (window.flow.setMediaVolume) window.flow.setMediaVolume(Number(args.value)).catch(() => {});
+        if (Store.can('volume')) Player.setVolume(v);
+        else if (window.flow.setMediaVolume) {
+          this._mediaVolume = v;
+          window.flow.setMediaVolume(v).catch(() => {});
+        }
         break;
+      }
       default:
     }
   },

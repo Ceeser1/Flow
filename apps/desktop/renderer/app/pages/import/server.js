@@ -11,7 +11,7 @@ extend(ImportBatch, {
     this.server = { id: batch.id, single: !!batch.single };
     this.auto = batch.auto || null;
     this.listing = {
-      local: false, search: batch.source.kind === 'search', source: batch.source.kind || 'server', sourceUrl: batch.source.url, name: batch.source.name, truncated: batch.truncated, sourceTotal: batch.sourceTotal || 0, links: batch.links || null, items: [],
+      local: false, search: batch.source.kind === 'search', source: batch.source.kind || 'server', sourceUrl: batch.source.url, name: batch.source.name, truncated: batch.truncated, sourceTotal: batch.sourceTotal || 0, unreadable: batch.unreadable || 0, links: batch.links || null, items: [],
     };
     this._title = batch.source.url || '';
     this.included = [];
@@ -42,7 +42,7 @@ extend(ImportBatch, {
       this._resetName(batch.source.name);
       if (keep) this.name = keep;
       Object.assign(this.listing, {
-        name: batch.source.name, source: batch.source.kind, sourceUrl: batch.source.url, truncated: batch.truncated, sourceTotal: batch.sourceTotal || 0, links: batch.links || null,
+        name: batch.source.name, source: batch.source.kind, sourceUrl: batch.source.url, truncated: batch.truncated, sourceTotal: batch.sourceTotal || 0, unreadable: batch.unreadable || 0, links: batch.links || null,
       });
       this.server.single = !!batch.single;
     }
@@ -103,6 +103,7 @@ extend(ImportBatch, {
       sourceUrl: batch.source.url,
       truncated: batch.truncated,
       sourceTotal: batch.sourceTotal || 0,
+      unreadable: batch.unreadable || 0,
       links: batch.links || null,
       items,
     });
@@ -335,7 +336,7 @@ extend(ImportBatch, {
     ServerImport.schedule();
   },
 
-  /** "Finish all" for a download on the server: each song left, one after another. */
+  /** "Finish all" for a download on the server: each song left, one after another; the batch ends once all are saved. */
   async _finishAllOnServer() {
     const ready = this._ready();
     if (!ready.length) {
@@ -355,8 +356,16 @@ extend(ImportBatch, {
       await this._finishOnServer(it);
     }
     if (!this.job || this.ended) return;
-    this._toastSummary(this.job.totals, false, false);
     ServerImport.touch();
+    // Songs the server could not save (each said so) stay in the batch, ready, as after "Finish this song".
+    if (this._ready().length) {
+      this._hideProgress();
+      this._setState('trimming');
+      ImportPanel._setPending();
+      ServerImport.poll();
+      return;
+    }
+    this._toastSummary(this.job.totals, false, false);
     this._end();
     ServerImport.poll();
   },

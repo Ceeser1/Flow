@@ -382,14 +382,24 @@ extend(SettingsPanel, {
     }
   },
 
+  /** Deleting the own profile: with its PIN, as its name and PIN change; one without a PIN is only asked. */
   async _deleteProfile(profile) {
-    const answer = await confirmDialog({
-      title: T('common.deleteProfile'),
-      message: T('settings.server.profile.delete.text', { profile: profile.name }),
-      confirmLabel: T('common.delete'),
-      danger: true,
-    });
-    if (!answer) return;
+    const text = { title: T('common.deleteProfile'), message: T('settings.server.profile.delete.text', { profile: profile.name }), confirmLabel: T('common.delete'), danger: true };
+    if (profile.pin) {
+      await formDialog({
+        ...text,
+        fields: [this._currentPinField(profile)],
+        submit: async ({ pin }) => {
+          if (!pin) throw new Error(T('settings.server.profile.delete.error.enterPin'));
+          await window.flow.profileDelete(pin);
+          toast(T('common.profileDeleted', { profile: profile.name }), 'info');
+          return true;
+        },
+      });
+      this._drawProfile(true);
+      return;
+    }
+    if (!await confirmDialog(text)) return;
     await this._profileDo(async () => {
       await window.flow.profileDelete();
       toast(T('common.profileDeleted', { profile: profile.name }), 'info');

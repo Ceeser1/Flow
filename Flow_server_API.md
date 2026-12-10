@@ -132,7 +132,8 @@ Open to anyone (only the refusals above apply).
   (a playlist's `rules` kept, see Commands), `pair` (pairing codes for QR
   codes, see [Pairing](#pairing-qr-codes)), `lyrics` (`GET
   /api/songs/<id>/lyrics`), from 4.0 `ownLyrics` (`PUT
-  /api/songs/<id>/lyrics`) and `guests` while an admin lets guests from other
+  /api/songs/<id>/lyrics`), `lyricsSync` (`GET` and `POST /api/lyrics`, for
+  apps that keep copies) and `guests` while an admin lets guests from other
   servers in (see [Guests from other servers](#guests-from-other-servers)).
   From 4.5: `playlistGroups` (the groups' commands, `groups` in the library
   and a playlist's `group`, see Commands). From 4.5.1: `followedInGroups`
@@ -143,7 +144,10 @@ Open to anyone (only the refusals above apply).
   `addPlaylistToGroup` and `removePlaylistFromGroup`). From 5.3.1:
   `radioFavs` (each profile's Favourite Radios: `radioFavs` in the library,
   `setRadioFavourite` and `renameRadio`) and `radioRelay` (Internet Radio
-  played through the server, see [Internet Radio](#internet-radio)).
+  played through the server, see [Internet Radio](#internet-radio)). From
+  5.4.0: `collabPlaylists` (collaborative playlists, see Commands). From
+  5.5.0: `alexa` (the Flow skill's requests and Alexa pairing, see
+  [Alexa](#alexa)).
 - `password`: whether this caller has to sign in.
 - `tailscale`: only at level 2 and up, only to callers on a private network
   that did not come through a proxy.
@@ -337,6 +341,11 @@ app's `client` id too, its live channel does not send those again.
 | `setPlaylistSource` | `playlistId`, `source: { url, kind }` | the link a playlist was imported from |
 | `setPlaylistShared` | `playlistId`, `shared` | other profiles may see and follow it |
 | `followPlaylist` / `unfollowPlaylist` | `playlistId` | another profile's shared playlist |
+| `setPlaylistCollab` | `playlistId`, `on` | 5.4.0 (`collabPlaylists`): the owner's shared playlist a collaboration or not (off keeps its members and requests, without their rights). Not Favourites or a smart playlist; never from the Default / Shared (`ok: false`); not shared: `ok: false` |
+| `requestCollab` | `playlistId`, `on` | 5.4.0: asks to join another profile's collaboration (`on: false`: takes the request back). Not from the Default / Shared |
+| `answerCollab` | `playlistId`, `profileId`, `approve` | 5.4.0, the owner: a request approved (the profile follows the playlist at once) or declined |
+| `removeCollaborator` | `playlistId`, `profileId` | 5.4.0, the owner: a member out; it keeps following |
+| `leaveCollab` | `playlistId` | 5.4.0: a member leaves another profile's collaboration; it keeps following |
 | `createGroup` | `groupId`, `name` | 4.5: a new playlist group with the id the client chose; a name taken already gets " (2)". `value`: its id |
 | `renameGroup` | `groupId`, `name` | 4.5 |
 | `deleteGroup` | `groupId` | 4.5: the group goes, its playlists stay (in no group). Always wins, like a delete of a playlist |
@@ -350,6 +359,16 @@ app's `client` id too, its live channel does not send those again.
 | `addSongToPlaylists` | `songId`, `playlistIds` | one song into several playlists |
 | `addSongsToPlaylist` | `playlistId`, `songIds` | several songs into one playlist |
 | `removeFromPlaylist` | `playlistId`, `songId` | |
+
+The three above also work on another profile's playlist this profile is a
+member of while it is shared and its collaboration on (5.4.0): the server
+puts the change into the owner's playlist, each new entry with `addedBy`
+(the profile), and counts each profile's songs added and removed in the
+playlist's `collab.counts`. The owner's own playlist carries `collab: { on,
+members, requests, counts }`; another profile sees its part on the shared
+row (`GET /api/shared`, `sharedPlaylists`): `collab: { on, me }` (`me`:
+`member`, `requested` or `""`), and a member also `members: [{ id, added,
+removed }]`, the owner first.
 | `deleteSong` | `songId` | for everyone; the file goes to `.flow-trash` for 30 days, the song with it (an admin can restore it). With the rule `songDelete: "owner"` only the profile that added it and the admins may (`ok: false` with the reason otherwise; `deletePlaylist` then keeps those songs) |
 | `editSong` | `songId`, `artist`, `title`, `mix` | new names (title required); the file is renamed and its tags rewritten |
 | `setFavourite` | `songId`, `on` | into the profile's Favourites playlist, or out of it |
@@ -502,6 +521,33 @@ with words) takes them away: the song's lyrics are looked up again. →
 `{ "lyrics": { ... } }` as GET answers; 400 when only some lines have times,
 404 for a song the server does not have.
 
+### GET /api/lyrics
+
+From 4.0 (`lyricsSync` in the features), for an app that keeps copies of
+the lyrics. Every song the server has an answer for (lyrics found, or the
+note that none were), each with a stamp that changes whenever that answer
+does:
+
+```json
+{ "songs": { "<song id>": "<stamp>" } }
+```
+
+Songs not looked up yet are left out. The lyrics of one song (`GET` and
+`PUT /api/songs/<id>/lyrics`) carry the same stamp as `v`.
+
+### POST /api/lyrics
+
+From 4.0 (`lyricsSync`). The lyrics of several songs in one answer:
+
+```json
+{ "ids": ["<song id>", "<song id>"] }
+```
+
+At most 200 ids are read, the rest is ignored. →
+`{ "lyrics": { "<song id>": { ...as GET /api/songs/<id>/lyrics answers, "v": "<stamp>" } } }`;
+songs the server has nothing kept for are left out (nothing is looked up
+here).
+
 ## Profiles
 
 People sharing a server can each have a profile: the songs are everyone's,
@@ -517,7 +563,7 @@ the token from `/api/login` first.
 | `POST /api/profiles/logout` | | `{}`: this token is for no profile again |
 | `POST /api/profiles/rename` | `{ name, pin? }` | `{ profile }`. From 3.5.1 `pin` is the profile's current PIN: 403 when it has one and that is wrong or missing (waits as for the password) |
 | `POST /api/profiles/pin` | `{ pin?, newPin }` | from 3.5.1 (`pin` in the features): `{ profile }`. `pin`: the current one, checked as for rename; `newPin`: the new one, `""` for none. The master admin's needs at least 4 characters (400). Other devices signed in to it stay signed in |
-| `POST /api/profiles/delete` | | `{}`: deletes the signed-in profile with its playlists, favourites and stats (the songs stay) |
+| `POST /api/profiles/delete` | | `{ pin }`: deletes the signed-in profile with its playlists, favourites and stats (the songs stay); `pin` is its current PIN, checked as for rename (403 `Enter the current PIN.` / `Wrong current PIN.`), not needed for a profile without one |
 
 The `token` from signing in to a profile replaces the old one: use it from
 then on. Profile names are at most 40 characters; rename, pin and delete answer
@@ -707,6 +753,7 @@ members, `queueOnly` and `skipVote` (below).
 | `playSong` | `songId`, `ids?`, `contextName?`, `contextId?` |
 | `playPlaylist` | `playlistId` or `name` (`"all"` / "All Songs" works too); worked out from the library |
 | `volume` | `value` (0-1); only when the host allows it (403) |
+| `volumeBy` | `delta` (-1 to 1, from where it is); only when the host allows it (403). From 5.5.0 |
 | `skipVote` | `on` (false takes the vote back); only where the host asks for votes (409 otherwise). → `{ voted, votes, needed }`, or `{ voted: false, skipped: true }` when it settled the vote |
 
 **The host's rules** (from 5.3; `sessionRules` in the hello's `features`),
@@ -745,7 +792,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/jso
 | `joinResult` | who asked | `{ requestId, sessionId, ok: true, session, state }`, or `ok: false` with `reason`: `declined` (+ `retryIn`), `expired`, `full`, `ended`, `unshared` |
 | `session` | every member, when members, the host's rules or the votes change | `{ session }`, with `joined` / `left` (a member), `hostChanged`, and from 5.3 `vote: { by, on }` (a member voted to skip, or took it back) or `skipped: { votes, needed }` |
 | `state` | the members | `{ sessionId, state }` |
-| `control` | the host | `{ sessionId, action, args, from: { client, profileName, device } }` |
+| `control` | the host | `{ sessionId, action, args, from: { client, profileName, device } }`; from 5.5.0 `from.alexa: true` for Alexa's commands (the app's own profile: its `volume` and `volumeBy` are carried out even where the host does not share its volume) |
 | `hostChanged` | the new host | `{ sessionId, previous: { client, profileName, device }, reason, state, session }` |
 | `left` | a member that is out | `{ sessionId, reason }`: `left`, `dropped`, `joinedOther`, `ended`, `idle` |
 
@@ -764,6 +811,64 @@ duration, format, by }]`. The controls take their ids like the library's
 A song a guest brought into this app's session, with Range; `?client=<install
 id>` (and `?t=` with a password) names the app. 404 for an app outside that
 session.
+
+## Alexa
+
+From 5.5.0 (`alexa` in the hello's `features`). The Flow skill is a custom
+skill on the user's own Amazon account (development mode); Amazon calls the
+server straight, so it needs an https address on the internet (level 3 or 4).
+The skill package and its setup are in `alexa-skill/`.
+
+### POST /api/alexa
+
+Amazon's requests for the skill, open to anyone (no token). Each one is
+checked as Amazon asks: `SignatureCertChainUrl` (https, `s3.amazonaws.com`,
+a path under `/echo.api/`), its certificate chain (dates, the leaf for
+`echo-api.amazon.com`, signed up to a trusted root), `Signature-256` over the
+body exactly as sent, and a timestamp within 150 seconds. Then the skill's id:
+learned at the first pairing, any other skill is refused from then on. 400
+for anything that fails. The answer is the Alexa response JSON.
+
+What Alexa can do once an Alexa user (or a voice Alexa recognises) is paired
+with a profile: pause, resume, stop, next, previous, start over, shuffle and
+repeat on/off, louder/quieter (`alexa.volumeStep` points in `server.json`,
+10 at first), volume to a percent, play a playlist by its name (roughly
+matched; the profile's own first), a song of the profile's library by its
+title, optionally with its artist (`PlaySongIntent`, slot `song`; roughly
+matched, the newest first on a tie; sent as `playSong` with All Songs as the
+list and `contextId` `all`), All Songs, Favourites, and what's playing.
+The commands go to the profile's app that plays, else the one that played
+last, else any connected (`control` with `from.alexa`).
+
+### GET /api/alexa
+
+The signed-in profile's (the Default / Shared without one) paired Alexas:
+
+```json
+{
+  "links": [{ "id": "3f2a9c01b4d7", "at": 1764300000000, "voice": false }],
+  "code": { "code": "4821", "expiresIn": 512 },
+  "reachable": true,
+  "endpoint": "https://music.example.com/api/alexa",
+  "volumeStep": 10
+}
+```
+
+`code`: one waiting to be said, or null. `reachable`: level 3 or 4 with a
+public address. `endpoint`: what to enter in the skill's setup.
+
+### POST /api/alexa/pair
+
+A new code for the profile, `{ code, expiresIn }`: 4 digits, once, for 10
+minutes; its earlier one is gone. Said to Alexa ("Alexa, tell Flow to
+connect 4821"), it pairs that Alexa user (and the person, where Alexa knows
+the voice) with the profile. Five wrong codes from one Alexa user wait 10
+minutes; thirty from anyone throw away every code waiting.
+
+### POST /api/alexa/unlink `{ id }` or `{ all: true }`
+
+One paired Alexa of the profile, or all of them, taken off; the status again.
+With no Alexa paired any more, the skill's id is forgotten too.
 
 ## Guests from other servers
 
@@ -910,7 +1015,7 @@ the upload picked as a new batch with `kind: "song"`, or several as `items`.
 {
   "id": "...", "state": "ready", "error": "",
   "source": { "url": "...", "name": "Road trip", "kind": "spotify" },
-  "single": false, "truncated": false, "sourceTotal": 0, "links": null,
+  "single": false, "truncated": false, "sourceTotal": 0, "unreadable": 0, "links": null,
   "options": { "alwaysMp3": false, "quality": 192, "keepMp3": true },
   "cookies": false, "playlistId": null, "createdAt": 0, "expiresAt": 0,
   "progress": null,
@@ -933,7 +1038,9 @@ the upload picked as a new batch with `kind: "song"`, or several as `items`.
   page shows only the first 100 songs), `amazon`, `mix` (a YouTube Mix's
   first 50), `server` (more than 500). `sourceTotal`: how many songs the list
   has where it came from (a Spotify playlist), when more than are listed, else
-  0. Of several links: `links` (else null) is what each gave,
+  0. `unreadable`: how many songs of the list yt-dlp could not read at all
+  (protected, deleted, not available to the server) and left out of `items`;
+  the apps say so above the checklist. Of several links: `links` (else null) is what each gave,
   `[{ url, name, songs, listed, truncated, sourceTotal, single?, error? }]`
   (`songs` those taken, `listed` those the link had, before the ones an
   earlier link had), and `truncated` is `links` when one failed or was cut

@@ -232,6 +232,9 @@ const QueueView = {
     row.setPointerCapture(e.pointerId);
     let active = false;
     let target = from;
+    // The part's songs as they are now: the queue may move on while one is held.
+    const listOf = () => (part === 'manual' ? Player.queue.manual : Player.queue.auto);
+    const was = listOf().slice();
 
     const offsetOf = (dy) => dy + body.scrollTop - start.scroll;
     const tops = rows.map((r) => r.offsetTop);
@@ -284,7 +287,15 @@ const QueueView = {
       }, 0);
       this.listEl.classList.remove('queue--dragging');
       if (target !== from) {
-        Player.moveInQueue(part, Number(rows[from].dataset.index), Number(rows[target].dataset.index));
+        // Songs that began to play meanwhile left the top of the part (the
+        // rows shown are the old ones): the same two songs, where they are
+        // now. Changed in any other way, nothing is moved.
+        const now = listOf();
+        const gone = [0, 1, 2, 3].find((n) => was.length - n <= now.length && was.slice(n).every((id, i) => now[i] === id));
+        const a = Number(rows[from].dataset.index) - gone;
+        const b = Number(rows[target].dataset.index) - gone;
+        if (gone !== undefined && a >= 0 && b >= 0) Player.moveInQueue(part, a, b);
+        else this._pending = true;
       } else {
         this._pending = true;
       }

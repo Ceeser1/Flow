@@ -102,17 +102,21 @@ const ALLOWED = new Set(['createPlaylist', 'renamePlaylist', 'deletePlaylist', '
   'addSongToPlaylists', 'addSongsToPlaylist', 'removeFromPlaylist', 'deleteSong', 'editSong',
   'setFavourite', 'setLoudness', 'setDuration', 'recordListen', 'recordAwayListen', 'recordRadioListen', 'setPlaylistShared', 'followPlaylist', 'unfollowPlaylist',
   'createGroup', 'renameGroup', 'deleteGroup', 'setPlaylistGroup', 'setGroupShared', 'followGroup', 'unfollowGroup', 'setGroupPlaylistFollowed', 'addPlaylistToGroup', 'removePlaylistFromGroup',
-  'setRadioFavourite', 'renameRadio']);
+  'setRadioFavourite', 'renameRadio',
+  // Collaborative playlists (5.4.0).
+  'setPlaylistCollab', 'answerCollab', 'removeCollaborator', 'requestCollab', 'leaveCollab']);
 
 function newId() {
   return crypto.randomBytes(6).toString('hex');
 }
 
-function listAudioFiles(dir, depth = 0) {
+/** `unread` (an array) gets each folder that could not be listed. */
+function listAudioFiles(dir, depth = 0, unread = null) {
   let entries;
   try {
     entries = fs.readdirSync(dir, { withFileTypes: true });
   } catch {
+    if (unread) unread.push(dir);
     return [];
   }
   const out = [];
@@ -120,7 +124,7 @@ function listAudioFiles(dir, depth = 0) {
     if (e.name.startsWith('.flow-')) continue;
     const full = path.join(dir, e.name);
     if (e.isDirectory()) {
-      if (depth < SCAN_DEPTH) out.push(...listAudioFiles(full, depth + 1));
+      if (depth < SCAN_DEPTH) out.push(...listAudioFiles(full, depth + 1, unread));
     } else if (AUDIO_EXTS.includes(path.extname(e.name).toLowerCase())) {
       out.push(full);
     }
@@ -143,7 +147,9 @@ function songsToTag(data) {
  * real ones. lookupInfo: how a song's album and genre are looked up
  * (songInfo.lookupInfo); left out, they are not (the tests).
  */
-function createLibrary(config, log = () => {}, { coverDeps = null, convertQuietMs = CONVERT_QUIET_MS, lookupInfo = null } = {}) {
+function createLibrary(config, log = () => {}, {
+  coverDeps = null, convertQuietMs = CONVERT_QUIET_MS, lookupInfo = null, deviceOf = (dir) => fs.statSync(dir).dev,
+} = {}) {
   const musicDir = config.musicDir;
   const covers = cover.createPairStore(path.join(config.home, 'covers'));
   const trash = createTrash({ dir: path.join(musicDir, '.flow-trash'), indexFile: path.join(config.home, 'trash.json'), log });
@@ -261,12 +267,14 @@ function createLibrary(config, log = () => {}, { coverDeps = null, convertQuietM
   function sameList(a, p) {
     if (a.name !== p.name || a.createdAt !== p.createdAt || !!a.shared !== !!p.shared || !!a.favourites !== !!p.favourites
       || sourceOf(a) !== sourceOf(p) || (a.groups || []).join('\n') !== (p.groups || []).join('\n')) return false;
+    // A collaboration (5.4.0): who is in it, who asks, their counts.
+    if (a.collab !== p.collab && JSON.stringify(a.collab || null) !== JSON.stringify(p.collab || null)) return false;
     if (a.entries !== p.entries) {
       if (a.entries.length !== p.entries.length) return false;
       for (let i = 0; i < a.entries.length; i += 1) {
         const x = a.entries[i];
         const e = p.entries[i];
-        if (x !== e && (x.songId !== e.songId || x.addedAt !== e.addedAt)) return false;
+        if (x !== e && (x.songId !== e.songId || x.addedAt !== e.addedAt || x.addedBy !== e.addedBy)) return false;
       }
     }
     return a.rules === p.rules || (a.rules ? JSON.stringify(a.rules) : '') === (p.rules ? JSON.stringify(p.rules) : '');
@@ -673,9 +681,13 @@ function createLibrary(config, log = () => {}, { coverDeps = null, convertQuietM
   }
 
   const ownerName = (names, id) => (id === prof.DEFAULT_OWNER ? prof.DEFAULT_NAME : names[id] || 'Unknown');
-  const sharedOut = (names, ownerId, p) => ({
-    id: p.id, name: p.name, createdAt: p.createdAt, entries: p.entries, ownerId, ownerName: ownerName(names, ownerId), ...(p.favourites ? { favourites: true } : {}),
-  });
+  const sharedOut = (names, ownerId, p, viewerId) => {
+    // A collaboration as this profile sees it (5.4.0).
+    const collab = prof.collabFor(p, ownerId, viewerId);
+    return {
+      id: p.id, name: p.name, createdAt: p.createdAt, entries: p.entries, ownerId, ownerName: ownerName(names, ownerId), ...(p.favourites ? { favourites: true } : {}), ...(collab ? { collab } : {}),
+    };
+  };
   const playlistsOfOwner = (owner) => (owner === prof.DEFAULT_OWNER ? data.playlists : (profiles[owner] || {}).playlists || []);
   const followsOfOwner = (owner) => (owner === prof.DEFAULT_OWNER ? data.follows : (profiles[owner] || {}).follows) || [];
   const groupsOfOwner = (owner) => (owner === prof.DEFAULT_OWNER ? data.groups : (profiles[owner] || {}).groups) || [];
@@ -733,7 +745,7 @@ function createLibrary(config, log = () => {}, { coverDeps = null, convertQuietM
     for (const id of followed) {
       const hit = others.get(id);
       if (!hit || (!followsChanged && !groupsChanged && !newer(state.stamps.p, id))) continue;
-      if (hit[1].shared) out.sharedPlaylists.push(sharedOut(names, hit[0], hit[1]));
+      if (hit[1].shared) out.sharedPlaylists.push(sharedOut(names, hit[0], hit[1], profileId || null));
       else if (direct.has(id)) out.unshared.push(id);
     }
     if (full || state.stamps.n > from) out.profileNames = names;
@@ -783,6 +795,8 @@ function createLibrary(config, log = () => {}, { coverDeps = null, convertQuietM
       ownerId: p.ownerId,
       ownerName: p.ownerName,
       ...(p.favourites ? { favourites: true } : {}),
+      // A collaboration (5.4.0): open to join, asked, or joined.
+      ...(p.collab ? { collab: p.collab } : {}),
       songCount: p.entries.length,
       seconds: Math.round(p.entries.reduce((n, e) => n + (length.get(e.songId) || 0), 0)),
     }));
@@ -909,6 +923,8 @@ function createLibrary(config, log = () => {}, { coverDeps = null, convertQuietM
     const ctx = {
       keepSongs: () => others || (others = prof.songsOfOthers(data, profiles, profileId)),
       deleteRefusal: (song) => deleteRefusal(song, profileId, admin),
+      // The Default / Shared cannot own or join a collaboration (5.4.0).
+      noProfile: !profileId,
     };
     const apply = (d) => {
       for (const c of list) {
@@ -1282,11 +1298,34 @@ function createLibrary(config, log = () => {}, { coverDeps = null, convertQuietM
     return same.find((g) => fold(g.title) === fold(fresh.title) && fold(g.artist) === fold(fresh.artist)) || null;
   }
 
+  let wasBlind = '';
+
+  // The drive the music folder lies on, remembered while the library's songs
+  // are in it: the folder still there but on another drive is the mount
+  // point a drive that is not connected leaves behind.
+  const folderFile = path.join(config.home, 'music-folder.json');
+  let folderWas = readJson(folderFile);
+  if (!folderWas || folderWas.dir !== musicDir) folderWas = null;
+  /** The music folder's drive as the system numbers it; null when it cannot be told. */
+  function driveNow() {
+    try {
+      const dev = deviceOf(musicDir);
+      return dev === undefined || dev === null ? null : String(dev);
+    } catch {
+      return null;
+    }
+  }
+
   /**
    * Songs put into the music folder by hand (over the network, a USB stick)
    * are added, songs whose file is gone are dropped, and songs renamed or
    * moved there keep their id (their playlists, cover and stats). The
-   * folder itself missing (an unplugged drive) drops nothing.
+   * folder itself missing (an unplugged drive) drops nothing, and neither
+   * does a folder that cannot be read (for the songs in it), or one that
+   * lies on another drive than the library's songs were on and lacks most
+   * of them (the drive's mount point, left behind): every song would count
+   * as deleted, and with it its playlists and statistics. On the drive the
+   * library knows, songs deleted by hand leave, all of them too.
    */
   async function scan({ complete = [] } = {}) {
     if (!fs.existsSync(musicDir)) return { added: 0, removed: 0, moved: 0 };
@@ -1296,7 +1335,8 @@ function createLibrary(config, log = () => {}, { coverDeps = null, convertQuietM
     const ignored = new Set(data.ignoredFiles);
     const fresh = [];
     let unsettled = 0;
-    const listing = listAudioFiles(musicDir);
+    const unread = [];
+    const listing = listAudioFiles(musicDir, 0, unread);
     for (const file of listing) {
       if (known.has(file) || ignored.has(file.toLowerCase())) continue;
       try {
@@ -1348,6 +1388,37 @@ function createLibrary(config, log = () => {}, { coverDeps = null, convertQuietM
     // A file still being copied in may be one of these songs, moved: they
     // wait for the next scan.
     if (unsettled) left.length = 0;
+    // A folder that could not be read hides its songs, it does not delete
+    // them.
+    const hidden = unread.length ? left.filter((s) => unread.some((dir) => s.file.startsWith(dir + path.sep))) : [];
+    for (const s of hidden) left.splice(left.indexOf(s), 1);
+    let blind = hidden.length ? `${hidden.length} songs are in folders that could not be read` : '';
+    // On the drive the library knows, what is gone was deleted by hand, be it
+    // every song. On another drive (or none known yet) with most of the
+    // songs missing, this is the empty mount point of a drive that is not
+    // connected. Most, not all: a song uploaded or downloaded while the drive
+    // is away is a song of the library that is not gone. A drive the system
+    // numbers anew (another USB socket, a restart) has its songs, and is
+    // the one known from then on.
+    const drive = driveNow();
+    const most = left.length > 1 && left.length * 2 > data.songs.length;
+    if (drive === null || !folderWas || folderWas.dev !== drive) {
+      if (most) {
+        blind = `${left.length} of the library's ${data.songs.length} songs are not in it, and it is not on the drive they were on`;
+        left.length = 0;
+      } else if (drive !== null && !unsettled && !hidden.length) {
+        folderWas = { dir: musicDir, dev: drive };
+        try {
+          writeJsonAtomic(folderFile, folderWas);
+        } catch {
+          // Known until the server stops; its next start remembers it again.
+        }
+      }
+    }
+    if (blind !== wasBlind) {
+      wasBlind = blind;
+      if (blind) log(`Music folder: ${blind}, so they stay in the library (is the drive connected?)`);
+    }
     if (!fresh.length && !left.length && !moves.length) return { added: 0, removed: 0, moved: 0 };
     mutate((d) => {
       const nowKnown = new Set(d.songs.map((s) => s.file));
@@ -1634,8 +1705,23 @@ function createLibrary(config, log = () => {}, { coverDeps = null, convertQuietM
       const now = model.songById(data, id);
       if (!now || now.file !== file) return { skipped: 'gone' };
       fileGen.set(id, genOf(id) + 1);
-      toTrash(file);
-      fs.renameSync(out, file);
+      const kept = trash.put(file);
+      try {
+        fs.renameSync(out, file);
+      } catch (err) {
+        // The cut file could not take its place (a program holding it): the
+        // song keeps the file it had, rather than being left with none.
+        const back = kept ? trash.get(kept) : null;
+        try {
+          if (back && !fs.existsSync(file)) {
+            fs.renameSync(back.file, file);
+            trash.forget(kept);
+          }
+        } catch {
+          // Stays in the trash, from where an admin can put it back.
+        }
+        throw err;
+      }
     } finally {
       fs.rmSync(out, { force: true });
     }

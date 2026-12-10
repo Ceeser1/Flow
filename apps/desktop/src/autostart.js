@@ -55,11 +55,18 @@ function linuxFile() {
 /** Whether this computer can start Flow by itself (Windows and Linux). */
 const supported = () => process.platform === 'win32' || process.platform === 'linux';
 
+/**
+ * One argument of the Run key's command line. Electron writes the args as
+ * they are, so a path with a space (the app's folder in development) must
+ * bring its own quotes, or Windows splits it in two.
+ */
+const quoteWin = (arg) => (/[\s"]/.test(String(arg)) ? `"${String(arg).replace(/"/g, '\\"')}"` : String(arg));
+
 /** Turns the start with the computer on or off. Throws what went wrong. */
 function set(on) {
   const { exe, args } = command();
   if (process.platform === 'win32') {
-    app.setLoginItemSettings({ openAtLogin: !!on, path: exe, args });
+    app.setLoginItemSettings({ openAtLogin: !!on, path: exe, args: args.map(quoteWin) });
     return;
   }
   if (process.platform !== 'linux') return;
@@ -73,5 +80,5 @@ function set(on) {
 }
 
 module.exports = {
-  FLAG, asked, set, supported, desktopEntry, quoteExec,
+  FLAG, asked, set, supported, desktopEntry, quoteExec, quoteWin,
 };

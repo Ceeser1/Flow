@@ -208,8 +208,9 @@ function promptDialog({ title, value = '', confirmLabel = T('common.ok'), maxLen
  * maxLength, disabled }], each a labelled box. `submit(values)` runs on the
  * confirm button (or Enter); what it throws is shown in the popup, which stays
  * open, else it closes. Resolves what submit returned, or null when cancelled.
+ * `message`: a text above the boxes; `danger`: the confirm button is a red one.
  */
-function formDialog({ title, fields, confirmLabel = T('common.confirm'), submit }) {
+function formDialog({ title, fields, confirmLabel = T('common.confirm'), submit, message = '', danger = false }) {
   return new Promise((resolve) => {
     const error = h('div.form-error');
     const boxes = {};
@@ -231,13 +232,13 @@ function formDialog({ title, fields, confirmLabel = T('common.confirm'), submit 
     const handle = Modal.open({
       title,
       className: 'modal--small.modal--form',
-      body: [...rows, error],
+      body: [message ? h('p.modal__text', message) : null, ...rows, error],
       focus: 'input:not(:disabled)',
       buttons: [
         { label: T('common.cancel') },
         {
           label: confirmLabel,
-          kind: 'primary',
+          kind: danger ? 'danger' : 'primary',
           onClick: async () => {
             error.textContent = '';
             const values = Object.fromEntries(Object.entries(boxes).map(([k, box]) => [k, box.value]));
@@ -253,7 +254,7 @@ function formDialog({ title, fields, confirmLabel = T('common.confirm'), submit 
       ],
       onClose: () => resolve(answer),
     });
-    const confirm = handle.el.querySelector('.modal__footer .btn--primary');
+    const confirm = handle.el.querySelector('.modal__footer .btn--primary, .modal__footer .btn--danger');
     for (const box of Object.values(boxes)) {
       box.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && !confirm.disabled) confirm.click();

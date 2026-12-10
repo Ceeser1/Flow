@@ -377,7 +377,7 @@ function createRemote(env) {
   // the server knows profiles, whether it downloads songs itself and whether it
   // has Active Sessions (a live channel).
   const conn = {
-    base: '', token: '', via: '', name: '', address: '', profiles: false, downloads: false, downloadCheck: false, downloadQueue: false, downloadReview: false, downloadsLive: false, search: false, sessions: false, sessionRules: false, trim: false, admin: false, pin: false, statistics: false, radioStats: false, lyrics: false, ownLyrics: false, lyricsSync: false, smartPlaylists: false, playlistGroups: false, followedInGroups: false, sharedGroups: false, multiGroups: false, pair: false, radioRelay: false,
+    base: '', token: '', via: '', name: '', address: '', profiles: false, downloads: false, downloadCheck: false, downloadQueue: false, downloadReview: false, downloadsLive: false, search: false, sessions: false, sessionRules: false, trim: false, admin: false, pin: false, statistics: false, radioStats: false, lyrics: false, ownLyrics: false, lyricsSync: false, smartPlaylists: false, playlistGroups: false, followedInGroups: false, sharedGroups: false, multiGroups: false, pair: false, radioRelay: false, collabPlaylists: false, alexa: false,
   };
   const status = {
     state: 'off', // off | connecting | online | offline | password | error
@@ -501,6 +501,10 @@ function createRemote(env) {
       // Smart playlists (4.0): a server from before keeps no rules. Known while
       // it was reached once (the setting is kept while away from it).
       smartPlaylists: !!conn.smartPlaylists,
+      // Collaborative playlists (5.4.0): the server keeps them; a profile is needed to own or join one.
+      collabPlaylists: !!conn.collabPlaylists,
+      // Alexa (5.5.0): the server pairs Alexas with profiles (Settings > Flow Server).
+      alexa: status.state === 'online' && !!conn.alexa,
       // Playlist groups (4.5): the same, for a server from before.
       playlistGroups: !!conn.playlistGroups,
       // Followed playlists in groups too (4.5.1).
@@ -1121,6 +1125,10 @@ function createRemote(env) {
         // Internet Radio (5.3.1): the profiles' Favourite Radios kept there, stations played through it.
         const radioFavs = Array.isArray(hello.features) && hello.features.includes('radioFavs');
         const radioRelay = Array.isArray(hello.features) && hello.features.includes('radioRelay');
+        // Collaborative playlists (5.4.0).
+        const collabPlaylists = Array.isArray(hello.features) && hello.features.includes('collabPlaylists');
+        // Alexa (5.5.0): the server answers the Flow skill and pairs Alexas with profiles.
+        const alexa = Array.isArray(hello.features) && hello.features.includes('alexa');
         if (sync.radioFavs !== radioFavs) {
           sync.radioFavs = radioFavs;
           saveSync();
@@ -1128,7 +1136,7 @@ function createRemote(env) {
         if (profiles) token = await restoreProfile(base, token);
         if (gen !== generation) return false;
         Object.assign(conn, {
-          base, token, via, name: String(hello.name || 'Flow Server'), address, profiles, downloads, downloadCheck, downloadQueue, downloadReview, downloadsLive, search, sessions, sessionRules, trim, admin, pin, statistics, radioStats, lyrics, ownLyrics, lyricsSync, smartPlaylists, playlistGroups, followedInGroups, sharedGroups, multiGroups, pair, radioRelay,
+          base, token, via, name: String(hello.name || 'Flow Server'), address, profiles, downloads, downloadCheck, downloadQueue, downloadReview, downloadsLive, search, sessions, sessionRules, trim, admin, pin, statistics, radioStats, lyrics, ownLyrics, lyricsSync, smartPlaylists, playlistGroups, followedInGroups, sharedGroups, multiGroups, pair, radioRelay, collabPlaylists, alexa,
         });
         if (via === 'remote') lastHomeTry = Date.now();
         rememberAddress(via, address, hello.password);
@@ -1695,6 +1703,17 @@ function createRemote(env) {
    */
   function flush() {
     if (flushing) return flushing;
+    // What this run set out to send (by cid), and whether a change came into
+    // the queue behind it: that one is sent right after, instead of waiting
+    // for whatever asks for the next flush.
+    let seen = null;
+    let late = false;
+    // The server changed under a run (another address in Settings, Switch
+    // server): what it set out to send belongs to the one left, whose queue is
+    // parked with it (adoptServer), so the run ends there. It went on with the
+    // new server before, sending it the other one's changes and songs.
+    const gen = generation;
+    const moved = () => gen !== generation;
     flushing = (async () => {
       if (status.state !== 'online' || (!sync.queue.some(mine) && !tiedWaiting.length)) return;
       existingChoice = null;
@@ -1706,7 +1725,9 @@ function createRemote(env) {
       let batch = [];
       // Songs the server deleted with a playlist: their copies here go too.
       const deleted = [];
+      let askShared = false;
       const sendBatch = async () => {
+        if (moved()) batch = [];
         if (!batch.length) return;
         const sending = batch;
         batch = [];
@@ -1715,6 +1736,8 @@ function createRemote(env) {
         if (copyOurs()) json.rev = cache.rev;
         if (statsOurs()) json.srev = cache.stats.rev;
         const res = await call('/api/commands', { method: 'POST', json, timeout: 60000 });
+        // An answer of the server left: its copy and queue are no longer the ones here.
+        if (moved()) return;
         if (res.stats) takeStats(res.stats);
         if (res.changes) takeChanges(res.changes);
         const byCid = new Map((res.results || []).map((r) => [r.cid, r]));
@@ -1725,6 +1748,8 @@ function createRemote(env) {
           done.add(c.cid);
           if (r.ok) sync.sent.push({ cmd: c, rev: res.rev, srev: res.srev });
           if (r.ok && Array.isArray(r.deletedSongs)) deleted.push(...r.deletedSongs.map(String));
+          // A request to join a collaboration (5.4.0) is seen on the shared playlists' details, which nothing pushes: asked again.
+          if (r.ok && c.type === 'requestCollab') askShared = true;
           if (!r.ok) problems.push(tr('sync.problem.changeRefused', 'The server did not take a change: {reason}', { reason: r.error }));
         }
         sync.queue = sync.queue.filter((c) => !done.has(c.cid));
@@ -1748,9 +1773,10 @@ function createRemote(env) {
         canTransfer = uploads ? await transfersAllowed() : true;
         const pass = sync.queue.slice();
         const inPass = new Set(pass.map((c) => c.cid));
+        seen = inPass;
         for (let i = 0; i < pass.length; i += 1) {
           const c = pass[i];
-          if (status.state !== 'online') break;
+          if (status.state !== 'online' || moved()) break;
           if (!mine(c)) continue;
           if (c.type === 'upload') {
             // Asked again before each song: the setting or the network may change midway.
@@ -1760,8 +1786,10 @@ function createRemote(env) {
               continue;
             }
             await sendBatch();
+            if (moved()) break;
             uploadNo += 1;
             await uploadOne(c, uploadNo, uploads);
+            if (moved()) break;
             // An upload may queue a change of its own (the names from here, askExisting): sent in this pass too.
             for (const x of sync.queue) {
               if (!inPass.has(x.cid)) {
@@ -1787,6 +1815,7 @@ function createRemote(env) {
               continue;
             }
             await sendBatch();
+            if (moved()) break;
             await trimOne(c);
             continue;
           }
@@ -1794,6 +1823,13 @@ function createRemote(env) {
           if (batch.length >= 200) await sendBatch();
         }
         await sendBatch();
+        // The new server's own run comes with its connection (afterConnect) or right after this one.
+        if (moved()) {
+          // The upload or trim it showed was for the server left.
+          status.transfer = '';
+          return;
+        }
+        if (askShared) loadShared().catch(() => {});
         if (deleted.length) {
           const ids = new Set(deleted);
           for (const [lid, sid] of Object.entries(sync.songMap)) {
@@ -1817,16 +1853,22 @@ function createRemote(env) {
         afterServerChange();
       } catch (err) {
         status.transfer = '';
-        wentWrong(err);
+        // A request to the server left that failed late (timed out, signed out
+        // there) says nothing about the one in use now: it took that one's
+        // connection down, or its sign-in away.
+        if (!moved()) wentWrong(err);
+        else if (!(err instanceof AuthError) && !(err instanceof OfflineError)) hooks.onNotice(err.message, 'error');
       } finally {
         knownSong = null;
         // What the songs going up left to save (saveSyncSoon).
         if (syncSaveTimer) saveSync();
         refreshView();
         reportProblems();
+        late = !!seen && sync.queue.some((c) => mine(c) && !seen.has(c.cid));
       }
     })().finally(() => {
       flushing = null;
+      if ((late || moved()) && status.state === 'online') flushSoon();
     });
     return flushing;
   }
@@ -1849,9 +1891,12 @@ function createRemote(env) {
     status.transfer = tr('sync.transfer.trimming', 'Trimming on the server: {song}', { song: label });
     status.transferUp = false;
     emitStatus();
+    const gen = generation;
     const r = await request(conn.base, `/api/songs/${encodeURIComponent(cmd.songId)}/trim`, {
       method: 'POST', json: { start: cmd.start, end: cmd.end, base: cmd.base || '', cut: cmd.cut }, token: conn.token, timeout: 5 * 60 * 1000,
     });
+    // The server changed meanwhile: the trim waits in the queue of the one left (the same cut is not made twice).
+    if (gen !== generation) return;
     if (r.status === 401) throw new AuthError(tr('connection.signedOut', 'Signed out.'));
     sync.queue = sync.queue.filter((c) => c.cid !== cmd.cid);
     if (r.status === 200 && r.json) {
@@ -2083,6 +2128,7 @@ function createRemote(env) {
 
   /** One song up to the server. Its local file stays or goes by "Keep local files after server upload". */
   async function uploadOne(cmd, number, total) {
+    const gen = generation;
     const local = model.songById(library.get(), cmd.localId);
     const drop = () => {
       sync.queue = sync.queue.filter((c) => c.cid !== cmd.cid);
@@ -2149,6 +2195,9 @@ function createRemote(env) {
         emitStatus();
       },
     });
+    // The server changed meanwhile: this answer is the one left's, and the
+    // upload waits in its queue (it has the song by then, and says so).
+    if (gen !== generation) return;
     if (r.status === 401) throw new AuthError(tr('connection.signedOut', 'Signed out.'));
     if (r.status !== 200 || !r.json) {
       // Refused for good (a format the server does not take, no room): the song
@@ -3548,6 +3597,22 @@ function createRemote(env) {
     refreshView();
   }
 
+  // ---- Alexa (5.5.0, the server's alexa.js) ----
+
+  /**
+   * The signed-in profile's Alexas: 'status' (paired ones, a code waiting,
+   * whether Amazon can reach the server), 'pair' (a code to say to Alexa),
+   * 'unlink' ({ id } or { all: true }).
+   */
+  async function alexa(action, body) {
+    if (!active() || status.state !== 'online') throw new Error(tr('connection.notConnected', 'Flow is not connected to its server right now.'));
+    if (!conn.alexa) throw new Error(tr('connection.tooOld.alexa', 'This Flow Server is too old for Alexa. Update it to 5.5 first.'));
+    if (action === 'status') return call('/api/alexa');
+    if (action === 'pair') return call('/api/alexa/pair', { method: 'POST', json: {} });
+    if (action === 'unlink') return call('/api/alexa/unlink', { method: 'POST', json: body || {} });
+    throw new Error(`Unknown Alexa request: ${action}`);
+  }
+
   // ---- sharing by QR code (4.0, share.js) ----
 
   /**
@@ -4139,14 +4204,14 @@ function createRemote(env) {
     return sync.profile;
   }
 
-  /** Deletes the signed-in profile: its playlists, favourites and stats. */
-  async function deleteProfile() {
+  /** Deletes the signed-in profile: its playlists, favourites and stats. `pin`: its current one (older servers do not ask for it). */
+  async function deleteProfile(pin = '') {
     requireProfiles();
     const gone = currentProfile();
     if (!gone) throw new Error(tr('connection.profiles.loginFirst', 'Log in to a profile first.'));
     // A song renamed or deleted in it still counts.
     await sendWaiting();
-    await call('/api/profiles/delete', { method: 'POST', json: {} });
+    await call('/api/profiles/delete', { method: 'POST', json: { pin: String(pin || '') } });
     sync.queue = sync.queue.filter((c) => SHARED_TYPES.has(c.type) || c.profile !== gone);
     for (const [pid, keep] of Object.entries(sync.offlineKeep)) {
       if (keep.profile !== gone) continue;
@@ -4213,7 +4278,7 @@ function createRemote(env) {
     trimSong, trimmedHere, songPeaks, songLyrics, setSongLyrics, useOwnLyrics, useLyricsSync, useForgotLocal, lyricsOf, offlineIds, serverSongOf, serverId, newCutId,
     status: publicStatus, view: getView, command, syncNow, serverDownloads, setOffline, downloadSong, removeDownload, removeAllDownloads, removeDeviceSong, switchServer, forgetServer, pushNew, pushImport, deleteSong, localFileOf, songAudio, sessions, leaveSession,
     loadProfiles, loginProfile, createProfile, logoutProfile, renameProfile, changePin, deleteProfile,
-    admin, changeServerPassword, removeTracked, shareLink, connectLink,
+    admin, changeServerPassword, removeTracked, shareLink, connectLink, alexa,
     loadStatistics, loadShared, openShared,
   };
 }

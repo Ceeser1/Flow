@@ -397,7 +397,11 @@ const RadioPage = {
           type: 'button',
           // A favourite with a name of its own: the one it came with too.
           title: [st.listedName ? `${st.name} (${st.listedName})` : st.name, st.homepage || st.url].join('\n'),
-          onclick: () => Radio.toggleStation(st, rows()),
+          // Like a song's title it never pauses (a double-click started the station and paused it again).
+          onclick: () => {
+            if (Radio.isCurrent(st) && (Radio.playing || Radio.connecting)) return;
+            Radio.toggleStation(st, rows());
+          },
         }, Radio.picture(st), h('span.link-cell__name', st.name)),
       },
       {

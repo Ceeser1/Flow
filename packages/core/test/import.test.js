@@ -567,3 +567,37 @@ test('a song the library has by its names at the same length is not downloaded a
   assert.equal(m.findSameSong(lib, { artist: 'Dame', title: 'Four' }, 230), null);
   assert.equal(m.findSameSong(lib, { artist: 'Dame', title: 'Four' }, 0).id, 's-four');
 });
+
+test('songs of a list that yt-dlp cannot read (protected, gone) are counted, so the checklist can say that they are missing', async () => {
+  const { createLister, groupToken } = require('../src/listing');
+  const set = 'https://soundcloud.com/some-band/sets/their-ep';
+  const plain = 'https://www.youtube.com/playlist?list=PLwhole';
+  const entry = (n) => ({ id: `t${n}`, ie_key: 'Soundcloud', url: `https://soundcloud.com/some-band/song-${n}` });
+  const media = {
+    readJson: async (args) => {
+      const url = args[args.length - 1];
+      if (url === plain) {
+        return {
+          _type: 'playlist', title: 'Whole', extractor_key: 'YoutubeTab', webpage_url: plain,
+          entries: [{ id: 'w1', title: 'Portishead - Roads', ie_key: 'Youtube', url: 'https://www.youtube.com/watch?v=w1', duration: 300 }],
+        };
+      }
+      // The quick read names six songs without their titles; read in full, three of them cannot be read.
+      if (args.includes('--flat-playlist')) return { _type: 'playlist', title: 'Their EP', extractor_key: 'SoundcloudSet', webpage_url: set, entries: [1, 2, 3, 4, 5, 6].map(entry) };
+      return {
+        _type: 'playlist', title: 'Their EP', extractor_key: 'SoundcloudSet', webpage_url: set,
+        entries: [{ ...entry(1), title: 'One', duration: 200 }, null, { ...entry(3), title: 'Three', duration: 200 }, null, null, { ...entry(6), title: 'Six', duration: 200 }],
+      };
+    },
+  };
+  const lister = createLister({ media, library: () => m.emptyLibrary() });
+  const l = await lister.list(set, groupToken(), () => {});
+  assert.deepEqual(l.items.map((it) => it.title), ['One', 'Three', 'Six']);
+  assert.equal(l.unreadable, 3);
+  // A list read whole says so with 0.
+  assert.equal((await lister.list(plain, groupToken(), () => {})).unreadable, 0);
+  // Several links as one list: what each lacks, and all of it together.
+  const both = await lister.list(`${plain}, ${set}`, groupToken(), () => {});
+  assert.deepEqual(both.links.map((p) => p.unreadable), [0, 3]);
+  assert.equal(both.unreadable, 3);
+});

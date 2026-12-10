@@ -48,6 +48,12 @@ contextBridge.exposeInMainWorld('flow', {
   addToGroup: (playlistIds, groupId) => call('library:addToGroup', { playlistIds, groupId }),
   removeFromGroup: (playlistIds, groupId) => call('library:removeFromGroup', { playlistIds, groupId }),
   setPlaylistShared: (id, shared) => call('library:setPlaylistShared', { id, shared }),
+  // Collaborative playlists (5.4.0).
+  setPlaylistCollab: (id, on) => call('library:setPlaylistCollab', { id, on }),
+  answerCollab: (id, profileId, approve) => call('library:answerCollab', { id, profileId, approve }),
+  removeCollaborator: (id, profileId) => call('library:removeCollaborator', { id, profileId }),
+  requestCollab: (id, on) => call('library:requestCollab', { id, on }),
+  leaveCollab: (id) => call('library:leaveCollab', { id }),
   setFollowing: (id, on) => call('library:setFollowing', { id, on }),
   // Shared groups (4.5.3): a group shared with its playlists, and one the others share followed.
   setGroupShared: (id, shared) => call('library:setGroupShared', { id, shared }),
@@ -137,7 +143,7 @@ contextBridge.exposeInMainWorld('flow', {
   profileLogout: () => call('server:profileLogout'),
   profileRename: (name, pin) => call('server:profileRename', { name, pin }),
   profilePin: (pin, newPin) => call('server:profilePin', { pin, newPin }),
-  profileDelete: () => call('server:profileDelete'),
+  profileDelete: (pin) => call('server:profileDelete', { pin }),
   // Administration (3.5): an admins' route, and the master's password change.
   admin: (route, body) => call('server:admin', { route, body }),
   changeServerPassword: (args) => call('server:changePassword', args),
@@ -183,6 +189,8 @@ contextBridge.exposeInMainWorld('flow', {
   // Sharing the server by QR code (4.0): { link, code, name }; a flow://connect link
   // connected to ({ name }); a QR code's squares ({ size, modules }).
   shareLink: () => call('server:shareLink'),
+  // Alexa (5.5.0): 'status', 'pair' or 'unlink' ({ id } | { all: true }) for the signed-in profile.
+  alexa: (action, body) => call('server:alexa', { action, body }),
   // Away listens (a guest in another server's session): totals only.
   recordAwayListen: (song, listened, duration) => call('library:recordAwayListen', { song, listened, duration }),
   // A piece of Internet Radio heard (5.1, radio.js).

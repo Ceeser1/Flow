@@ -245,7 +245,7 @@ const Keys = {
       } else if (Store.can('volume')) {
         // In steps of 5 %, from wherever the slider was.
         const step = e.key === 'ArrowUp' ? 1 : -1;
-        Player.setVolume((Math.round(Player.volume * 20) + step) / 20);
+        Player._barVolume((Math.round(Player._shownVolume() * 20) + step) / 20);
       }
       return true;
     }

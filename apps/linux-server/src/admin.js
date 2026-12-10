@@ -69,6 +69,7 @@ const fs = require('fs');
 const { PUBLIC_LEVEL, passwordProblem } = require('@flow/core/password');
 const { checkPassword, passwordEntry } = require('./config');
 const { KEEP } = require('@flow/core/backup');
+const toolTemp = require('@flow/core/toolTemp');
 
 // The uploads the admins see at most.
 const UPLOADS_SHOWN = 100;
@@ -104,14 +105,17 @@ function createAdminRoutes({
         }
       }
       const bin = tools && tools.ytdlp();
-      const ytdlp = !bin ? '' : await new Promise((resolve) => {
+      // In a temp folder of its own (toolTemp.js): one the timeout kills
+      // would leave its unpacked copy in TEMP.
+      const ytdlp = !bin ? '' : await toolTemp.withTemp((env) => new Promise((resolve) => {
         // A file that is no program throws at once: the overview still answers.
         try {
-          execFile(bin, ['--version'], { timeout: 15000 }, (err, out) => resolve(err ? '?' : String(out).trim().slice(0, 40)));
+          execFile(bin, ['--version'], { timeout: 15000, env: env || undefined },
+            (err, out) => resolve(err ? '?' : String(out).trim().slice(0, 40)));
         } catch {
           resolve('?');
         }
-      });
+      }));
       slow = { at: Date.now(), musicBytes, ytdlp };
       slowRun = null;
       return slow;
@@ -343,6 +347,7 @@ function createAdminRoutes({
       log(`${me.name} restored the backup ${body.name}`);
       return sendJson(res, 200, { ...r, rev: library.rev });
     }
+    throw new HttpError(404, 'Nothing here.');
   }
 
   /** The master admin changes the server password, or takes it away (levels 1 and 2). */
@@ -367,7 +372,7 @@ function createAdminRoutes({
     }
     config.set({ password, tokens: [] });
     log(`${me.name} ${password ? 'changed' : 'took away'} the server password; every device was signed out`);
-    const token = entry && issueToken ? issueToken(entry.device, me.id, null, entry.client) : '';
+    const token = entry && issueToken ? issueToken(entry.device, me.id, null, entry.client, true) : '';
     return sendJson(res, 200, { token });
   }
 

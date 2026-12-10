@@ -62,6 +62,35 @@ function cleanPin(v) {
   return { salt: String(v.salt), hash: String(v.hash), strong: v.strong === true };
 }
 
+// Alexa (5.5.0, alexa.js): the skill this server answers (learned at its
+// first pairing, '' until then and again once no Alexa is paired), how many
+// percentage points "louder" turns it up, and the Alexa users (and, where
+// Alexa knows the voice, persons) paired with a profile ('' the Default / Shared).
+const SKILL_ID = /^amzn1\.ask\.skill\.[\w.-]{1,120}$/;
+const ALEXA_ID = /^amzn1\.[\w.-]{1,500}$/;
+const MAX_ALEXA_LINKS = 50;
+
+function cleanAlexa(v, profileIds) {
+  const a = v && typeof v === 'object' ? v : {};
+  const links = [];
+  for (const l of Array.isArray(a.links) ? a.links : []) {
+    if (!l || !ALEXA_ID.test(String(l.userId || ''))) continue;
+    const personId = ALEXA_ID.test(String(l.personId || '')) ? String(l.personId) : '';
+    const profileId = String(l.profileId || '');
+    if (profileId && !profileIds.has(profileId)) continue;
+    if (links.some((x) => x.userId === l.userId && x.personId === personId)) continue;
+    links.push({
+      userId: String(l.userId), personId, profileId, at: Number(l.at) || Date.now(),
+    });
+  }
+  const step = Math.round(Number(a.volumeStep));
+  return {
+    skillId: SKILL_ID.test(String(a.skillId || '')) ? String(a.skillId) : '',
+    volumeStep: step >= 1 && step <= 50 ? step : 10,
+    links: links.slice(-MAX_ALEXA_LINKS),
+  };
+}
+
 function defaultHome() {
   if (process.env.FLOW_SERVER_HOME) return process.env.FLOW_SERVER_HOME;
   if (process.platform === 'win32') {
@@ -171,6 +200,7 @@ function clean(raw) {
     // (a server from before keeps what it has saved).
     guests: r.guests !== false,
     songDelete: r.songDelete === 'owner' ? 'owner' : 'anyone',
+    alexa: cleanAlexa(r.alexa, profileIds),
     adminSeeded,
     profiles,
     tokens: (Array.isArray(r.tokens) ? r.tokens : [])
@@ -185,6 +215,8 @@ function clean(raw) {
         lastSeenAt: Number(t.lastSeenAt) || 0,
         // The profile this device is signed in to; null: none.
         profileId: profileIds.has(t.profileId) ? String(t.profileId) : null,
+        // Made on the home network without the password (levels 3 and 4).
+        ...(t.noPassword ? { noPassword: true } : {}),
       })),
   };
 }
@@ -301,5 +333,5 @@ const newProfileId = () => crypto.randomBytes(6).toString('hex');
 
 module.exports = {
   open, defaultHome, hashPassword, passwordEntry, pinEntry, checkPassword, hashToken, checkProfileName, newProfileId, cleanIp, cleanIps,
-  DEFAULT_PORT, CLIENT_ID, MAX_IPS,
+  DEFAULT_PORT, CLIENT_ID, MAX_IPS, MAX_ALEXA_LINKS, SKILL_ID,
 };

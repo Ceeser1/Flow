@@ -68,7 +68,13 @@ class TrimSlider {
 
     this._bindHandle(this.startHandle, true);
     this._bindHandle(this.endHandle, false);
-    window.addEventListener('resize', () => this._reposition());
+    this._onResize = () => this._reposition();
+    window.addEventListener('resize', this._onResize);
+  }
+
+  /** For a slider whose window is closed (Edit Song): its listener on the window goes. */
+  destroy() {
+    window.removeEventListener('resize', this._onResize);
   }
 
   setRange(duration, start, end) {

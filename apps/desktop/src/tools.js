@@ -5,6 +5,7 @@ const path = require('path');
 const { execFile } = require('child_process');
 const paths = require('./paths');
 const settings = require('./settings');
+const toolTemp = require('@flow/core/toolTemp');
 
 function onPath(exeName) {
   for (const entry of (process.env.PATH || '').split(path.delimiter)) {
@@ -61,12 +62,21 @@ function findYtDlp() {
   return null;
 }
 
+// yt-dlp with a temp folder of its own (toolTemp.js): a run killed by the
+// timeout would otherwise leave its unpacked copy in TEMP. Alone: this is the
+// update, which swaps yt-dlp's file, and a yt-dlp running at that moment
+// fails (toolTemp.withTempAlone).
 function run(exe, args, timeout = 60000) {
-  return new Promise((resolve) => {
-    execFile(exe, args, { windowsHide: true, timeout }, (err, stdout, stderr) => {
+  return toolTemp.withTempAlone((env) => new Promise((resolve) => {
+    // The other yt-dlp runs wait for this one: never longer than its time
+    // limit, also when a process of its own outlives the kill and keeps the
+    // call from ending.
+    const giveUp = setTimeout(() => resolve({ ok: false, stdout: '', stderr: 'timed out' }), timeout + 5000);
+    execFile(exe, args, { windowsHide: true, timeout, env: env || undefined }, (err, stdout, stderr) => {
+      clearTimeout(giveUp);
       resolve({ ok: !err, stdout: String(stdout || ''), stderr: String(stderr || '') });
     });
-  });
+  }));
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;

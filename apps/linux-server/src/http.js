@@ -89,6 +89,14 @@
 //   GET  /api/radio/now?s=             { meta, title, name }: what that stream plays
 //   POST /api/radio/check { url }      Add Radio's check: { url, name, checked }, or
 //                                      { error, code } (core radioStream.js)
+//   POST /api/alexa                    Amazon's requests for the Flow skill (5.5.0, feature
+//                                      "alexa"; alexa.js): open to anyone, checked to be
+//                                      Amazon's by their signature (alexaVerify.js) and for
+//                                      this server's skill; 400 otherwise
+//   GET  /api/alexa                    the signed-in profile's paired Alexas: { links, code,
+//                                      reachable, endpoint, volumeStep }
+//   POST /api/alexa/pair               a code to say to Alexa: { code, expiresIn }
+//   POST /api/alexa/unlink { id | all }   paired Alexas taken off: the status again
 //
 // Downloads by the server (downloads.js; only when /api/hello lists the
 // "download" feature). Without the "downloadQueue" feature (servers before
@@ -136,7 +144,7 @@
 //                                      admin's needs 4 characters, an admin's cannot be none);
 //                                      only with the "pin" feature. The first profile needs a PIN
 //                                      (it becomes the admin), and only a profile with one is an admin.
-//   POST /api/profiles/delete                       the signed-in profile, with its playlists
+//   POST /api/profiles/delete { pin }               the signed-in profile, with its playlists (pin: its current one)
 //
 // With a password set, every other route needs the token from /api/login:
 // "Authorization: Bearer <token>", or ?t=<token> on the audio (an <audio>
@@ -201,10 +209,12 @@ const PROTOCOL = 2;
 // followedInGroups: followed playlists put into groups too, kept in the group's followed (4.5.1).
 // sharedGroups: groups shared (with their playlists) and followed, sharedGroups and groupFollows in the library (4.5.3).
 // multiGroups: a playlist in several groups (its `groups`), addPlaylistToGroup and removePlaylistFromGroup (4.5.3).
-const FEATURES = ['profiles', 'admin', 'pin', 'statistics', 'radioStats', 'smartPlaylists', 'pair', 'playlistGroups', 'followedInGroups', 'sharedGroups', 'multiGroups', 'radioFavs', 'radioRelay'];
+const FEATURES = ['profiles', 'admin', 'pin', 'statistics', 'radioStats', 'smartPlaylists', 'pair', 'playlistGroups', 'followedInGroups', 'sharedGroups', 'multiGroups', 'radioFavs', 'radioRelay', 'collabPlaylists'];
 const MAX_JSON = 8 * 1024 * 1024;
 const MAX_UPLOAD = 2 * 1024 * 1024 * 1024;
 const MAX_COVER = 4 * 1024 * 1024;
+// Alexa's requests are a few kilobytes.
+const MAX_ALEXA = 256 * 1024;
 // Level 3 and 4 sessions: an open app keeps its live channel, whose token is checked
 // at every ping, so the idle time only ends the session of an app that was closed or asleep.
 const SESSION_IDLE = 30 * 60 * 1000;
@@ -284,7 +294,9 @@ function readJsonBody(req) {
     req.on('end', () => {
       if (!size) return resolve({});
       try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+        // A body of null, a number or a text is no request: read as none.
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        resolve(body && typeof body === 'object' ? body : {});
       } catch {
         reject(new HttpError(400, 'That request is not valid JSON.'));
       }
@@ -454,7 +466,7 @@ const isLoopback = (ip) => ip === '::1' || /^127\./.test(ip);
 
 function createHttpServer({
   config, library, version, log = () => {}, tailscale = () => null, downloads = null, live = null, sessions = null, activity = null, backups = null,
-  lyrics = null, push = null,
+  lyrics = null, push = null, alexa = null,
 }) {
   const throttle = createThrottle();
   // QR codes' pairing codes, in memory only.
@@ -572,7 +584,8 @@ function createHttpServer({
   /** Whether a token's session is over (levels 3 and 4 only; below, a token lasts). */
   function sessionEnded(entry, cfg, now = Date.now()) {
     if (!(cfg.level >= PUBLIC_LEVEL)) return false;
-    return entry.createdAt < startedAt
+    // Made at home without the password: never a session away from home.
+    return !!entry.noPassword || entry.createdAt < startedAt
       || now - Math.max(entry.lastSeenAt, entry.createdAt) > SESSION_IDLE || now - entry.createdAt > SESSION_MAX;
   }
 
@@ -679,14 +692,20 @@ function createHttpServer({
    * the same name are two devices), along with one its machine had from
    * before apps sent it. `session`: the token entry it carries on from (a
    * profile signed in to), which keeps the session's start: only the
-   * password makes a session a new one.
+   * password makes a session a new one (`proven`: it was just given). A
+   * token made with neither (a profile signed in to on the home network,
+   * which needs no password) only says which profile this is: away from
+   * home it is no session.
    */
-  function issueToken(device, profileId, session = null, client = '') {
+  function issueToken(device, profileId, session = null, client = '', proven = false) {
     const cfg = config.get();
     const now = Date.now();
     const token = crypto.randomBytes(24).toString('base64url');
     const tokens = cfg.tokens.filter((t) => (client ? t.client !== client && !(t.device === device && !t.client) : t.device !== device));
-    tokens.push({ hash: hashToken(token), device, client, createdAt: session ? session.createdAt : now, lastSeenAt: now, profileId });
+    const noPassword = session ? !!session.noPassword : !proven;
+    tokens.push({
+      hash: hashToken(token), device, client, createdAt: session ? session.createdAt : now, lastSeenAt: now, profileId, ...(noPassword ? { noPassword: true } : {}),
+    });
     config.set({ tokens: tokens.slice(-50) });
     return token;
   }
@@ -755,8 +774,8 @@ function createHttpServer({
       return sendJson(res, 200, {});
     }
     if (!current) throw new HttpError(409, 'Log in to a profile first.');
-    // Its own name and PIN change only with its current PIN.
-    if (action === 'rename' || action === 'pin') {
+    // Its own name and PIN change only with its current PIN, and only with it is the profile deleted.
+    if (action === 'rename' || action === 'pin' || action === 'delete') {
       throttle.check(ip);
       if (current.pin && !checkPassword(current.pin, String(body.pin || ''))) {
         throttle.fail(ip);
@@ -824,7 +843,7 @@ function createHttpServer({
     throttle.ok(ip);
     const device = String(body.device || ip).slice(0, 80);
     // A device signing in again replaces its old token rather than piling up.
-    const token = issueToken(device, null, null, clientIdOf(body));
+    const token = issueToken(device, null, null, clientIdOf(body), true);
     log(`Signed in: ${device}`);
     sendJson(res, 200, { token });
   }
@@ -973,7 +992,7 @@ function createHttpServer({
       const home = openAtHome(client);
       // Downloading only with yt-dlp and ffmpeg on the machine.
       const features = [...FEATURES, ...(downloads && downloads.available() ? ['download', 'search', 'downloadCheck', 'downloadQueue', 'downloadReview', ...(live ? ['downloadsLive'] : [])] : []), ...(live ? ['sessions', 'sessionRules'] : []),
-        ...(tools.ffmpeg() ? ['trim'] : []), ...(lyrics ? ['lyrics', 'ownLyrics', 'lyricsSync'] : []), ...(guests && cfg.guests ? ['guests'] : [])];
+        ...(tools.ffmpeg() ? ['trim'] : []), ...(lyrics ? ['lyrics', 'ownLyrics', 'lyricsSync'] : []), ...(guests && cfg.guests ? ['guests'] : []), ...(alexa && sessions ? ['alexa'] : [])];
       const answer = {
         app: 'flow-server', protocol: PROTOCOL, features, version, id: cfg.id, name: cfg.name, password: !!cfg.password && !home,
       };
@@ -1002,6 +1021,8 @@ function createHttpServer({
     checkExposure(client, false);
     if (is('POST', /^\/api\/login$/)) return login(req, res, client);
     if (is('POST', /^\/api\/pair\/redeem$/)) return redeemPairing(req, res, client);
+    // Amazon has no token: its requests are checked by their signature (alexa.js).
+    if (alexa && p === '/api/alexa' && req.method === 'POST') return alexaRequest(req, res);
     // A guest: on the home network (Tailscale is away from home), with its own pass.
     if (guests && p.startsWith('/api/guest/')) {
       const home = !client.outside && isPrivateIp(client.ip) && !isTailscaleAddress(client.ip);
@@ -1159,7 +1180,26 @@ function createHttpServer({
     if (m && req.method === 'PUT') return upload(req, res, url, m[1], profileId, { ip: client.ip, device: entry ? entry.device : '' });
     if (p.startsWith('/api/downloads')) return downloadRoute(req, res, p, profileId, url);
     if (p.startsWith('/api/radio/')) return radioRoute(req, res, p, url, entry, client);
+    if (alexa && (p === '/api/alexa' || p.startsWith('/api/alexa/'))) {
+      const own = profileId || '';
+      if (is('GET', /^\/api\/alexa$/)) return sendJson(res, 200, alexa.status(own));
+      if (is('POST', /^\/api\/alexa\/pair$/)) return sendJson(res, 200, alexa.newCode(own));
+      if (is('POST', /^\/api\/alexa\/unlink$/)) {
+        const body = await readJsonBody(req);
+        return sendJson(res, 200, alexa.unlink(own, { id: body && body.id, all: !!(body && body.all) }));
+      }
+    }
     throw new HttpError(404, 'Nothing here.');
+  }
+
+  /** One of Amazon's requests for the Flow skill: its body exactly as it came (its signature is over it). */
+  async function alexaRequest(req, res) {
+    const raw = await readBody(req, MAX_ALEXA);
+    try {
+      return sendJson(res, 200, await alexa.handle(raw, req.headers));
+    } catch (err) {
+      throw new HttpError(err.status || 400, err.message);
+    }
   }
 
   /** Internet Radio through the server (radioRelay.js): the app is its token's, else its address. */

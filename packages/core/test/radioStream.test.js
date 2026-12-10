@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const net = require('net');
 const http = require('http');
 const {
-  openStream, relay, IcyReader, Dechunk, parseIcyMeta, cleanTitle, decodeText, isOwnAddress,
+  openStream, relay, checkSound, IcyReader, Dechunk, parseIcyMeta, cleanTitle, decodeText, isOwnAddress,
 } = require('../src/radioStream');
 
 /** A station on a plain socket: `answer(request text, socket)` writes what it sends. */
@@ -155,6 +155,39 @@ test('redirects (to another path), a chunked answer and a .pls file are followed
   assert.equal(got.body.toString(), 'abcdefg');
 });
 
+test('a station that says chunked and sends something else ends that stream, not the program', async () => {
+  // The bad chunk line comes with the head, before any reader listens: an
+  // error nobody listens for would end the Flow Server (or the app).
+  const st = await station((req, s) => {
+    s.write(`HTTP/1.1 200 OK
+Content-Type: audio/mpeg
+Transfer-Encoding: chunked
+
+not a chunk size
+${'x'.repeat(3000)}`);
+  });
+  await checkSound(st.url()).catch(() => {});
+  const front = http.createServer((req, res) => {
+    relay(st.url(), res).catch(() => res.destroy());
+  });
+  await new Promise((r) => front.listen(0, '127.0.0.1', r));
+  // The player is not left waiting for sound that never comes.
+  const outcome = await new Promise((resolve) => {
+    const timer = setTimeout(() => resolve('hangs'), 2000);
+    const done = (what) => {
+      clearTimeout(timer);
+      resolve(what);
+    };
+    http.get(`http://127.0.0.1:${front.address().port}/`, (res) => {
+      res.resume();
+      res.on('close', () => done('closed'));
+    }).on('error', () => done('dropped'));
+  });
+  front.close();
+  st.server.close();
+  assert.notEqual(outcome, 'hangs');
+});
+
 test('no stream there: a web page, an error, HLS, or an address not to be asked', async () => {
   const st = await station((req, s) => {
     const path = /^GET (\S+)/.exec(req)[1];
@@ -174,4 +207,9 @@ test('no stream there: a web page, an error, HLS, or an address not to be asked'
 test('own addresses: loopback and link-local only', () => {
   for (const ip of ['127.0.0.1', '127.8.9.1', '::1', '::ffff:127.0.0.1', '169.254.1.1', 'fe80::1', '0.0.0.0']) assert.ok(isOwnAddress(ip), ip);
   for (const ip of ['192.168.0.61', '10.0.0.2', '8.8.8.8', '2a00:1450::1']) assert.ok(!isOwnAddress(ip), ip);
+  // As a link's host: URL writes the IPv4 part of such an address in hex.
+  const host = (link) => new URL(link).hostname.replace(/^\[|\]$/g, '');
+  assert.equal(host('http://[::ffff:127.0.0.1]:7878/'), '::ffff:7f00:1');
+  for (const link of ['http://[::ffff:127.0.0.1]/', 'http://[::ffff:169.254.169.254]/', 'http://[0:0:0:0:0:ffff:7f00:1]/']) assert.ok(isOwnAddress(host(link)), link);
+  for (const link of ['http://[::ffff:192.168.0.61]/', 'http://[::ffff:8.8.8.8]/']) assert.ok(!isOwnAddress(host(link)), link);
 });

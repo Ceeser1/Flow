@@ -7,7 +7,9 @@
 // server's folder: the server then closes as on Ctrl+C, and this ends with it.
 // Ending the task ends the server too, at once (Windows ends a child with its
 // parent). Once a day, a yt-dlp in the server's tools folder updates itself
-// (YouTube changes often enough that a few weeks old one stops working).
+// (YouTube changes often enough that a few weeks old one stops working),
+// once the server's downloads are done (toolUpdateGate.js): a yt-dlp that
+// runs while its file is swapped fails.
 //
 //   node run.js [--home DIR]
 
@@ -15,6 +17,8 @@ const fs = require('fs');
 const path = require('path');
 const { fork, execFile } = require('child_process');
 const win = require('./windows');
+const toolTemp = require('@flow/core/toolTemp');
+const toolUpdateGate = require('@flow/core/toolUpdateGate');
 
 const RESTART_AFTER = 5000;
 const DAY = 24 * 60 * 60 * 1000;
@@ -67,13 +71,29 @@ if (process.argv[2] === '--child') {
     });
   };
 
-  const updateYtdlp = () => {
+  let updating = false;
+  const updateYtdlp = async () => {
     const exe = path.join(win.userTools(home), 'yt-dlp.exe');
-    if (!fs.existsSync(exe)) return;
-    execFile(exe, ['-U'], { timeout: 10 * 60 * 1000, windowsHide: true, env }, (err, stdout, stderr) => {
-      const text = `${stdout || ''}${stderr || ''}`.trim().split(/\r?\n/).pop();
-      say(`yt-dlp update: ${text || (err ? err.message : 'done')}`);
-    });
+    if (updating || !fs.existsSync(exe)) return;
+    updating = true;
+    try {
+      const r = await toolUpdateGate.update(home, () => new Promise((resolve) => {
+        // A temp folder of its own, removed after: a -U that times out is killed,
+        // and would leave its unpacked copy in TEMP.
+        const temp = toolTemp.open();
+        const runEnv = temp.env ? toolTemp.envFor(temp.dir, env) : env;
+        execFile(exe, ['-U'], { timeout: 10 * 60 * 1000, windowsHide: true, env: runEnv }, (err, stdout, stderr) => {
+          temp.close();
+          const text = `${stdout || ''}${stderr || ''}`.trim().split(/\r?\n/).pop();
+          resolve(text || (err ? err.message : 'done'));
+        });
+      }), { say: (text) => say(`yt-dlp update: ${text}`) });
+      say(`yt-dlp update: ${r.done ? r.result : 'the server downloaded all the time; tried again tomorrow'}`);
+    } catch (err) {
+      say(`yt-dlp update: ${err.message}`);
+    } finally {
+      updating = false;
+    }
   };
 
   say(`Starting the Flow Server (${process.execPath}).`);

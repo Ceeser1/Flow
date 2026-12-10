@@ -348,7 +348,7 @@ async function relocate(newDir, onProgress = () => {}) {
   unwatch();
   try {
     return await quietly(async () => {
-      const plan = planMoves(listAudioFiles(oldDir), oldDir, target, (p) => fs.existsSync(p));
+      const plan = planMoves(listAudioFiles(oldDir), oldDir, target, (lower, real) => fs.existsSync(real));
       const done = new Map(); // lower-case old path -> new path
       const failed = [];
       for (let i = 0; i < plan.length; i += 1) {

@@ -193,11 +193,16 @@ const TouchList = {
   },
 
   /** "Sort: Added ▼": a sheet of the columns; picking one sorts by it (again: the other way, then not). */
-  _sortRow(id, columns, sort) {
+  _sortRow(id, columns, sort, onSort = null) {
     const active = sort && sort.key ? columns.find((c) => c.key === sort.key) : null;
     const arrow = active ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : '';
     // Sorted as the list given last says (the row stays while the columns and the sort do).
     const sortBy = (key) => {
+      // A list drawn by its own page (Administration's profiles) sorts itself.
+      if (onSort) {
+        onSort(key);
+        return;
+      }
       const l = this._lists.get(id);
       if (l && l.opts.onSort) l.opts.onSort(key);
     };

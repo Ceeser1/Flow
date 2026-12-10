@@ -21,7 +21,7 @@ function tempDirs() {
   return { root, home: path.join(root, 'home'), music: path.join(root, 'music') };
 }
 
-async function withServer(fn, { password, tailscale = null, settings = null } = {}) {
+async function withServer(fn, { password, tailscale = null, settings = null, deviceOf = null } = {}) {
   const dirs = tempDirs();
   if (password || settings) {
     const c = configMod.open({ home: dirs.home, music: dirs.music });
@@ -30,7 +30,7 @@ async function withServer(fn, { password, tailscale = null, settings = null } = 
   }
   // Never the real machine's Tailscale.
   const server = await startServer({
-    home: dirs.home, music: dirs.music, port: 0, host: '127.0.0.1', detectTailscale: async () => tailscale, discoveryPort: null,
+    home: dirs.home, music: dirs.music, port: 0, host: '127.0.0.1', detectTailscale: async () => tailscale, discoveryPort: null, deviceOf,
   });
   const base = `http://127.0.0.1:${server.port}`;
   try {
@@ -349,7 +349,7 @@ async function get(base, route, token) {
 
 test('profiles over the network: make, sign in with a PIN, rename, sign out, delete', async () => {
   await withServer(async ({ base }) => {
-    assert.deepEqual((await get(base, '/api/hello')).json.features, ['profiles', 'admin', 'pin', 'statistics', 'radioStats', 'smartPlaylists', 'pair', 'playlistGroups', 'followedInGroups', 'sharedGroups', 'multiGroups', 'radioFavs', 'radioRelay', 'sessions', 'sessionRules', 'lyrics', 'ownLyrics', 'lyricsSync', 'guests']);
+    assert.deepEqual((await get(base, '/api/hello')).json.features, ['profiles', 'admin', 'pin', 'statistics', 'radioStats', 'smartPlaylists', 'pair', 'playlistGroups', 'followedInGroups', 'sharedGroups', 'multiGroups', 'radioFavs', 'radioRelay', 'collabPlaylists', 'sessions', 'sessionRules', 'lyrics', 'ownLyrics', 'lyricsSync', 'guests', 'alexa']);
     await upload(base, 's1', { title: 'Teardrop', artist: 'Massive Attack', format: 'mp3', duration: 330 });
     await command(base, [{ cid: 'c1', at: Date.now(), type: 'createPlaylist', playlistId: 'p1', name: 'Evening' }]);
     assert.deepEqual((await get(base, '/api/profiles')).json, { profiles: [], current: null, createProfiles: true });
@@ -453,6 +453,20 @@ test('a profile changes its own name and PIN only with its current PIN', async (
     assert.match(r.json.error, /at least 4 characters/);
     assert.equal((await post(base, '/api/profiles/pin', { pin: '24680', newPin: '' }, anna.token)).status, 400);
     assert.equal((await post(base, '/api/profiles/pin', { newPin: '1234' })).status, 409, 'no profile signed in');
+
+    // Deleting itself: only with its PIN too. A profile without one just goes.
+    r = await post(base, '/api/profiles/delete', {}, ben.token);
+    assert.equal(r.status, 403);
+    assert.equal(r.json.error, 'Enter the current PIN.');
+    await wait();
+    r = await post(base, '/api/profiles/delete', { pin: '1357' }, ben.token);
+    assert.equal(r.json.error, 'Wrong current PIN.');
+    assert.equal((await get(base, '/api/profiles')).json.profiles.some((p) => p.name === 'Ben'), true, 'still there');
+    await wait(2);
+    assert.equal((await post(base, '/api/profiles/delete', { pin: '8642' }, ben.token)).status, 200);
+    assert.equal((await get(base, '/api/profiles')).json.profiles.some((p) => p.name === 'Ben'), false);
+    const cleo = (await post(base, '/api/profiles', { name: 'Cleo', device: 'tv' })).json;
+    assert.equal((await post(base, '/api/profiles/delete', {}, cleo.token)).status, 200);
   });
 });
 
@@ -680,6 +694,18 @@ test('at level 3 and 4 the home network needs no password, anyone else does', as
       assert.equal((await get(base, via('192.168.0.5', { Authorization: `Bearer ${token}` }))).status, 200);
       // A token wrong or ended is no reason to turn home away.
       assert.equal((await get(base, via('192.168.0.5', { Authorization: 'Bearer nonsense' }))).status, 200);
+      // A profile signed in to at home, where no password was asked: its token
+      // says who this is at home, and is no way in from outside.
+      const profile = async (headers) => (await fetch(`${base}/api/profiles`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ name: `Anna ${Object.keys(headers).length}`, pin: '1111', device: 'phone' }),
+      })).json();
+      const atHome = await profile(via('192.168.0.5'));
+      assert.ok(atHome.token, JSON.stringify(atHome));
+      assert.equal((await get(base, via('192.168.0.5', { Authorization: `Bearer ${atHome.token}` }))).status, 200);
+      assert.equal((await get(base, via('203.0.113.7', { Authorization: `Bearer ${atHome.token}` }))).status, 401, 'a home profile token from outside');
+      // With the password given first, the profile's token is that session.
+      const withPassword = await profile(via('192.168.0.5', { Authorization: `Bearer ${token}` }));
+      assert.equal((await get(base, via('203.0.113.7', { Authorization: `Bearer ${withPassword.token}` }))).status, 200);
     }, { password: 'Portis8head', settings });
   }
 
@@ -948,6 +974,73 @@ test('playlists shared by a profile reach the others, with the owner\'s name, an
     const saved = require('../src/libraryFile').readLibrary(server.config); // the file and its log (4.3.4)
     assert.deepEqual(saved.profiles[ben.profile.id].follows, ['pa']);
     assert.equal(saved.profiles[anna.profile.id].playlists.find((p) => p.id === 'pa').shared, true);
+  });
+});
+
+test('collaborative playlists (5.4.0): asked, approved, songs added and removed by a member, seen by everyone as it should', async () => {
+  await withServer(async ({ base, server }) => {
+    await upload(base, 's1', { title: 'Teardrop', artist: 'Massive Attack', format: 'mp3', duration: 330 });
+    await upload(base, 's2', { title: 'Roads', artist: 'Portishead', format: 'mp3', duration: 300 });
+    await upload(base, 's3', { title: 'Glory Box', artist: 'Portishead', format: 'mp3', duration: 310 });
+    assert.ok((await get(base, '/api/hello')).json.features.includes('collabPlaylists'));
+    const anna = (await post(base, '/api/profiles', { name: 'Anna', pin: '1111', device: 'pc' })).json;
+    const ben = (await post(base, '/api/profiles', { name: 'Ben', device: 'phone' })).json;
+    const cleo = (await post(base, '/api/profiles', { name: 'Cleo', device: 'tablet' })).json;
+    const as = (t) => ({ Authorization: `Bearer ${t}` });
+    let n = 0;
+    const send = async (who, ...cmds) => (await command(base, cmds.map((c) => ({ cid: `c${(n += 1)}`, at: Date.now(), ...c })), as(who.token))).results;
+    await send(anna,
+      { type: 'createPlaylist', playlistId: 'pa', name: 'Evening' },
+      { type: 'addSongsToPlaylist', playlistId: 'pa', songIds: ['s1'] },
+      { type: 'setPlaylistShared', playlistId: 'pa', shared: true },
+      { type: 'setPlaylistCollab', playlistId: 'pa', on: true });
+    const details = (await get(base, '/api/shared', ben.token)).json.playlists;
+    assert.deepEqual(details.find((p) => p.id === 'pa').collab, { on: true, me: '' });
+
+    await send(ben, { type: 'requestCollab', playlistId: 'pa', on: true });
+    await send(cleo, { type: 'requestCollab', playlistId: 'pa', on: true });
+    assert.equal((await get(base, '/api/shared', ben.token)).json.playlists.find((p) => p.id === 'pa').collab.me, 'requested');
+    let own = (await get(base, '/api/library', anna.token)).json.library.playlists.find((p) => p.id === 'pa');
+    assert.deepEqual(own.collab.requests, [ben.profile.id, cleo.profile.id]);
+    // Not yet a member: nothing changes.
+    assert.equal((await send(ben, { type: 'addSongsToPlaylist', playlistId: 'pa', songIds: ['s2'] }))[0].skipped, 'gone');
+
+    const revBen = (await get(base, '/api/library', ben.token)).json.rev;
+    await send(anna, { type: 'answerCollab', playlistId: 'pa', profileId: ben.profile.id, approve: true }, { type: 'answerCollab', playlistId: 'pa', profileId: cleo.profile.id, approve: false });
+    // Ben hears it as a change: he follows it now, and may change it.
+    const answer = (await get(base, `/api/library?since=${revBen}&as=${ben.profile.id}`, ben.token)).json;
+    const delta = answer.full ? answer.library : answer;
+    assert.deepEqual(delta.follows, ['pa']);
+    assert.equal(delta.sharedPlaylists[0].collab.me, 'member');
+    await send(ben, { type: 'addSongsToPlaylist', playlistId: 'pa', songIds: ['s2', 's3'] }, { type: 'removeFromPlaylist', playlistId: 'pa', songId: 's1' });
+    // The rename stays Anna's.
+    assert.equal((await send(ben, { type: 'renamePlaylist', playlistId: 'pa', name: 'Bens' }))[0].skipped, 'gone');
+
+    own = (await get(base, '/api/library', anna.token)).json.library.playlists.find((p) => p.id === 'pa');
+    assert.equal(own.name, 'Evening');
+    assert.deepEqual(own.entries.map((e) => [e.songId, e.addedBy]), [['s2', ben.profile.id], ['s3', ben.profile.id]]);
+    assert.deepEqual(own.collab.counts, { [ben.profile.id]: { added: 2, removed: 1 } });
+    const benRow = (await get(base, '/api/library', ben.token)).json.library.sharedPlaylists.find((p) => p.id === 'pa');
+    assert.deepEqual(benRow.collab.members, [{ id: anna.profile.id, added: 0, removed: 0 }, { id: ben.profile.id, added: 2, removed: 1 }]);
+    assert.equal((await get(base, '/api/shared', cleo.token)).json.playlists.find((p) => p.id === 'pa').collab.me, '', 'declined: may ask again');
+
+    // The owner's next change reaches the member as a change of the followed playlist.
+    const revBen2 = (await get(base, '/api/library', ben.token)).json.rev;
+    await send(anna, { type: 'addSongsToPlaylist', playlistId: 'pa', songIds: ['s1'] });
+    const next = (await get(base, `/api/library?since=${revBen2}&as=${ben.profile.id}`, ben.token)).json;
+    assert.equal(next.full, false);
+    assert.deepEqual(next.sharedPlaylists.map((p) => p.entries.map((e) => [e.songId, e.addedBy === anna.profile.id])), [[['s2', false], ['s3', false], ['s1', true]]]);
+    assert.deepEqual(next.sharedPlaylists[0].collab.members[0], { id: anna.profile.id, added: 1, removed: 0 });
+    await send(anna, { type: 'removeFromPlaylist', playlistId: 'pa', songId: 's1' });
+    // Ben leaves: still followed, not his to change any more.
+    await send(ben, { type: 'leaveCollab', playlistId: 'pa' });
+    assert.equal((await send(ben, { type: 'removeFromPlaylist', playlistId: 'pa', songId: 's2' }))[0].skipped, 'gone');
+    const after = (await get(base, '/api/library', ben.token)).json.library;
+    assert.deepEqual(after.follows, ['pa']);
+    assert.equal(after.sharedPlaylists[0].collab.me, '');
+    // Kept in the library file.
+    const saved = require('../src/libraryFile').readLibrary(server.config);
+    assert.deepEqual(saved.profiles[anna.profile.id].playlists.find((p) => p.id === 'pa').collab, { on: true, members: [], requests: [], counts: { [ben.profile.id]: { added: 2, removed: 1 }, [anna.profile.id]: { added: 1, removed: 1 } } });
   });
 });
 
@@ -1399,4 +1492,53 @@ test('Internet Radio through the server (5.3.1): the sound without its metadata,
     else process.env.FLOW_SERVER_RADIO_LOOPBACK = was;
     station.close();
   }
+});
+
+test('a music folder that is not on the drive the songs were on (its drive not connected) removes no song; songs deleted by hand leave, all of them too', async () => {
+  // The drive the music folder lies on, as the system would number it.
+  let drive = 11;
+  await withServer(async ({ base, dirs, server }) => {
+    await upload(base, 'a1', { title: 'Teardrop', artist: 'Massive Attack', format: 'mp3' });
+    await upload(base, 'a2', { title: 'Roads', artist: 'Portishead', format: 'mp3' });
+    await upload(base, 'a3', { title: 'Glory Box', artist: 'Portishead', format: 'mp3' });
+    const songs = async () => (await get(base, '/api/library')).json.library.songs.map((s) => s.id).sort();
+    // A scan with the songs there: their drive is remembered.
+    assert.deepEqual(await server.library.scan(), { added: 0, removed: 0, moved: 0 });
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dirs.home, 'music-folder.json'), 'utf8')).dev, '11');
+    // The drive is not connected: its mount point is an empty folder on
+    // another drive. Each song would lose its playlists and statistics.
+    const away = path.join(dirs.root, 'away');
+    fs.mkdirSync(away);
+    const files = fs.readdirSync(dirs.music).filter((f) => f.endsWith('.mp3'));
+    assert.equal(files.length, 3);
+    for (const f of files) fs.renameSync(path.join(dirs.music, f), path.join(away, f));
+    drive = 22;
+    assert.deepEqual(await server.library.scan(), { added: 0, removed: 0, moved: 0 });
+    assert.deepEqual(await songs(), ['a1', 'a2', 'a3']);
+    // A song uploaded while the drive is away is in the folder that stands in
+    // for it: the others are still not dropped, at this scan or the next.
+    await upload(base, 'b1', { title: 'Windowlicker', artist: 'Aphex Twin', format: 'mp3' });
+    assert.equal((await server.library.scan()).removed, 0);
+    assert.equal((await server.library.scan()).removed, 0);
+    assert.deepEqual(await songs(), ['a1', 'a2', 'a3', 'b1']);
+    // The drive is back: the same songs, nothing new.
+    for (const f of files) fs.renameSync(path.join(away, f), path.join(dirs.music, f));
+    drive = 11;
+    assert.deepEqual(await server.library.scan(), { added: 0, removed: 0, moved: 0 });
+    assert.deepEqual(await songs(), ['a1', 'a2', 'a3', 'b1']);
+    // One file deleted by hand: that song leaves.
+    fs.rmSync(path.join(dirs.music, 'Massive Attack - Teardrop.mp3'));
+    assert.equal((await server.library.scan()).removed, 1);
+    assert.deepEqual(await songs(), ['a2', 'a3', 'b1']);
+    // The system numbers the drive anew (another USB socket, a restart): its
+    // songs are there, so it is the drive known from now on.
+    drive = 33;
+    assert.deepEqual(await server.library.scan(), { added: 0, removed: 0, moved: 0 });
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dirs.home, 'music-folder.json'), 'utf8')).dev, '33');
+    // Every file deleted by hand on the drive the library knows: every song
+    // leaves, no list of dead songs stays behind.
+    for (const f of fs.readdirSync(dirs.music).filter((n) => n.endsWith('.mp3'))) fs.rmSync(path.join(dirs.music, f));
+    assert.equal((await server.library.scan()).removed, 3);
+    assert.deepEqual(await songs(), []);
+  }, { deviceOf: () => drive });
 });

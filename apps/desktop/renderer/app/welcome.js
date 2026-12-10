@@ -99,7 +99,7 @@ const Welcome = {
   },
 
   connect() {
-    // "ceeser.de/flow" is https://ceeser.de/flow (Util.serverAddress).
+    // "example.org/flow" is https://example.org/flow (Util.serverAddress).
     const address = Util.serverAddress(this._address.value);
     this._address.value = address;
     if (!address) {

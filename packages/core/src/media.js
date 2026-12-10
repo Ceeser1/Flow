@@ -17,6 +17,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFile, spawn } = require('child_process');
 const { runProcess, ProcessCancelledError } = require('./processRunner');
+const toolTemp = require('./toolTemp');
 const { normalizeUrl, sourceKey, safeFilename } = require('./text');
 const { guessFromInfo } = require('./titleParser');
 const { planFor, ffmpegArgsFor } = require('./formats');
@@ -166,10 +167,15 @@ function createMedia({
   const runOpts = { lowPriority };
   const extraArgs = (cancelToken) => [...(ytdlpArgs() || []), ...((cancelToken && cancelToken.ytdlpArgs) || [])];
 
-  // A tool that is a .js file (the server tests' fake yt-dlp) runs with this Node.
-  const runTool = (exe, args, onLine, cancelToken) => (/\.js$/i.test(exe)
-    ? runProcess(process.execPath, [exe, ...args], onLine, cancelToken, null, runOpts)
-    : runProcess(exe, args, onLine, cancelToken, null, runOpts));
+  // A tool that is a .js file (the server tests' fake yt-dlp) runs with this
+  // Node. Each run has a temp folder of its own, removed after, so a run that
+  // is cancelled leaves no unpacked yt-dlp in TEMP (toolTemp.js).
+  const runTool = (exe, args, onLine, cancelToken) => toolTemp.withTemp((env) => {
+    const opts = { ...runOpts, env };
+    return /\.js$/i.test(exe)
+      ? runProcess(process.execPath, [exe, ...args], onLine, cancelToken, null, opts)
+      : runProcess(exe, args, onLine, cancelToken, null, opts);
+  });
 
   // yt-dlp with the cookies on top. When YouTube turns down the signed-in
   // session those cookies carry (expired or rotated in the browser), every
@@ -500,7 +506,10 @@ function createMedia({
         reject(err);
         return;
       }
-      const totalSamples = Math.max(1, Math.round(duration * PEAK_RATE));
+      // A length nobody knows (0, nothing, not a number) is one sample, not an
+      // array of no size that throws once ffmpeg has ended.
+      const seconds = Number.isFinite(Number(duration)) && Number(duration) > 0 ? Number(duration) : 0;
+      const totalSamples = Math.max(1, Math.round(seconds * PEAK_RATE));
       const buckets = Math.max(1, Math.min(PEAK_BUCKETS, totalSamples));
       const perBucket = Math.max(1, Math.ceil(totalSamples / buckets));
       const mins = new Float32Array(buckets);

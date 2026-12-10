@@ -107,6 +107,10 @@ function createJournal(io, file, spec, { logShare = 0.25, logMin = LOG_MIN, rows
       io.write(nameOf(), value);
       return;
     }
+    // No log to add to until this is through: should it fail part way (a
+    // full disk), the next save writes the whole again instead of adding
+    // steps to a log that lacks the ones before.
+    id = '';
     const next = newId();
     const text = JSON.stringify({ ...value, [KEY]: next });
     io.writeText(nameOf(), text);

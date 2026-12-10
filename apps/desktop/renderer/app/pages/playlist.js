@@ -51,12 +51,14 @@ const PlaylistPage = {
     $('plShuffle').onclick = () => Player.setShuffle(!Player.queue.shuffle);
     $('plPlay').onclick = () => Player.togglePlaylist(this.id);
     $('plOffline').onclick = async () => {
-      const on = !Store.isOffline(this.id);
+      // The list this was pressed on: the page may show another by the time the question is answered.
+      const id = this.id;
+      const on = !Store.isOffline(id);
       // The phone's is only an icon: it asks either way, what it is about to do.
       if (Store.uiMode === 'mobile') {
-        const p = Store.playlist(this.id);
-        const total = Store.rowsOf(this.id).length;
-        const name = this.id === 'all' ? T('common.allSongs') : (p ? p.name : T('playlist.download.thisPlaylistName'));
+        const p = Store.playlist(id);
+        const total = Store.rowsOf(id).length;
+        const name = id === 'all' ? T('common.allSongs') : (p ? p.name : T('playlist.download.thisPlaylistName'));
         const ok = await confirmDialog(on ? {
           title: T('common.download'),
           message: T(`playlist.download.text.${Store.hereKey}`, { songs: Util.plural(total, 'song'), playlist: name }),
@@ -68,11 +70,11 @@ const PlaylistPage = {
           danger: true,
         });
         if (!ok) return;
-      } else if (on && Store.isAllSongs(this.id)) {
+      } else if (on && Store.isAllSongs(id)) {
         // All Songs is the whole library (a profile's part of it may be most
         // of it): ask before it starts coming down.
-        const total = Store.rowsOf(this.id).length;
-        const p = Store.playlist(this.id);
+        const total = Store.rowsOf(id).length;
+        const p = Store.playlist(id);
         const ok = await confirmDialog({
           title: T('playlist.downloadAll.title'),
           message: p && p.isFrom ? T('playlist.downloadAll.text.from', { count: total, playlist: p.menuName }) : T('playlist.downloadAll.text', { count: total }),
@@ -80,7 +82,7 @@ const PlaylistPage = {
         });
         if (!ok) return;
       }
-      attempt(() => window.flow.setOffline(this.id, on));
+      attempt(() => window.flow.setOffline(id, on));
     };
     // An imported playlist's Update (4.0): its source read again in the background (playlistUpdate.js).
     $('plUpdate').onclick = () => PlaylistUpdate.check(Store.playlist(this.id));
@@ -109,8 +111,13 @@ const PlaylistPage = {
       }
       attempt(() => window.flow.setPlaylistShared(p.id, !p.shared));
     };
-    $('plSave').onclick = () => this.saveTemp(this.id);
-    $('plDiscard').onclick = () => this.discardTemp(this.id);
+    // Collaborative playlists (5.4.0, collab.js). On the phone the three are icons in the row with Share.
+    $('plCollab').onclick = () => Collab.toggle(Store.playlist(this.id));
+    $('plCollabCount').onclick = () => Collab.open(Store.playlist(this.id));
+    $('plCollabExit').onclick = () => Collab.exit(Store.playlist(this.id));
+    if (Store.uiMode === 'mobile') $('plShare').after($('plCollab'), $('plCollabCount'), $('plCollabExit'));
+    $('plSave').onclick = () => this.askSaveTemp(this.id);
+    $('plDiscard').onclick = () => this.askDiscardTemp(this.id);
     // A temporary playlist changed: a song taken out of the one shown, or it
     // was thrown away (the next newest one opens then, else All Songs).
     TempLists.onChange(() => {
@@ -126,6 +133,7 @@ const PlaylistPage = {
       if (Nav.page === 'playlist') {
         this._drawOffline();
         this._drawShare();
+        Collab.drawHead(Store.playlist(this.id));
         this._drawUpdate();
       }
     });
@@ -213,6 +221,7 @@ const PlaylistPage = {
     if (key === 'from') return Util.sortKey(this._from(s));
     if (key === 'duration') return s.duration || 0;
     if (key === 'added') return row.addedAt;
+    if (key === 'addedBy') return Util.sortKey(Collab.addedBy(Store.playlist(this.id), row));
     return '';
   },
 
@@ -311,7 +320,12 @@ const PlaylistPage = {
   },
 
   orderedIds(id) {
-    return this.rowsFor(id).map((r) => r.song.id);
+    const rows = this.rowsFor(id);
+    if (rows.length) return rows.map((r) => r.song.id);
+    // A search that finds nothing is no list to play from: the songs go on
+    // as without it (the music stopped at the song's end before).
+    const view = this._view(id);
+    return this._picked(this._ordered(id, view.sort), view.field).map((r) => r.song.id);
   },
 
   /** A list whose songs follow what was listened to: a listening trend list, or a smart playlist (its rules may count plays). */
@@ -349,6 +363,7 @@ const PlaylistPage = {
 
     this._drawOffline();
     this._drawShare();
+    Collab.drawHead(p);
     this._drawUpdate();
     this._drawTemp();
     this.renderTable();
@@ -356,8 +371,9 @@ const PlaylistPage = {
 
   /**
    * A temporary playlist's own (5.2): the hint above the search that it goes
-   * with the session, and at the row's right end Save playlist ("Save" on
-   * the phone) and the red X that throws it away.
+   * with the session, and at the row's right end Save playlist (on the phone
+   * only its icon, as the row's other buttons there) and the red X that
+   * throws it away. Both ask first (askSaveTemp, askDiscardTemp).
    */
   _drawTemp() {
     const p = Store.playlist(this.id);
@@ -369,7 +385,7 @@ const PlaylistPage = {
     $('plDiscard').hidden = !temp;
     if (!temp) return;
     const save = $('plSave');
-    const html = `${Icons.save}<span>${T(Store.uiMode === 'mobile' ? 'common.save' : 'playlist.temp.save')}</span>`;
+    const html = Store.uiMode === 'mobile' ? Icons.save : `${Icons.save}<span>${T('playlist.temp.save')}</span>`;
     if (save.dataset.html !== html) {
       save.innerHTML = html;
       save.dataset.html = html;
@@ -386,6 +402,31 @@ const PlaylistPage = {
 
   // The temporary playlist being saved (its id), or null.
   _saving: null,
+
+  /** Save playlist pressed: asked first, with the playlist's name (the two buttons sit side by side, and the phone's are icons). */
+  async askSaveTemp(id) {
+    const list = TempLists.get(id);
+    if (!list || this._saving) return;
+    const ok = await confirmDialog({
+      title: T('playlist.temp.save'),
+      message: T('playlist.temp.save.confirm', { playlist: list.name }),
+      confirmLabel: T('common.save'),
+    });
+    if (ok) this.saveTemp(id);
+  },
+
+  /** The red X pressed: asked first, as what it throws away cannot be brought back. */
+  async askDiscardTemp(id) {
+    const list = TempLists.get(id);
+    if (!list || this._saving === id) return;
+    const ok = await confirmDialog({
+      title: T('playlist.temp.discard.confirm.title'),
+      message: T('playlist.temp.discard.confirm', { playlist: list.name }),
+      confirmLabel: T('common.remove'),
+      danger: true,
+    });
+    if (ok) this.discardTemp(id);
+  },
 
   /**
    * Save playlist (5.2): the temporary playlist becomes a playlist of the
@@ -458,8 +499,8 @@ const PlaylistPage = {
   },
 
   /**
-   * The red X (5.2): the temporary playlist is thrown away, without a
-   * question. Its page gives way to the next newest one, else All Songs
+   * The red X (5.2), once its question is answered: the temporary playlist
+   * is thrown away. Its page gives way to the next newest one, else All Songs
    * (init's TempLists.onChange); a song of it that plays goes on playing.
    */
   discardTemp(id) {
@@ -580,7 +621,7 @@ const PlaylistPage = {
       else if (p.isRuled) $('plEmptyText').textContent = T('playlist.empty.smart');
       else $('plEmptyText').textContent = T('playlist.empty.playlist');
       // A temporary playlist emptied by hand stays empty: songs are not added to it.
-      $('plEmptyAction').hidden = smart || favourites || !!p.isShared || !!p.isDevice || !!p.isRuled || !!p.isTemp;
+      $('plEmptyAction').hidden = smart || favourites || (!!p.isShared && !p.canEdit) || !!p.isDevice || !!p.isRuled || !!p.isTemp;
       $('plEmptyAction').textContent = this.id === 'all' ? T('common.addSongs') : T('playlist.empty.addFromAllSongs');
     }
     setText($('plFiltered'), (view.filter || view.field) && !empty ? T('playlist.showing', { shown: rows.length, count }) : '');
@@ -595,6 +636,8 @@ const PlaylistPage = {
     // A listening trend list also says which of your playlists each song is from.
     const smartList = !!p.isSmart;
     const extra = this._extraColumns(smartList);
+    // A collaboration (5.4.0): who put each song in, small and dim, after when.
+    const collab = Collab.isOn(p);
     this._shareColumns(extra.map((c) => c.key));
     const offline = !!(Store.server.on && Store.can('offline'));
     renderTable($('plTable'), {
@@ -605,9 +648,9 @@ const PlaylistPage = {
       // same while nothing a list shows changed), when it was added, while
       // adding songs to a playlist whether it is in it, and in a listening
       // trend list its playlists.
-      shows: (r) => [Store.look(r.song), r.addedAt, !!pickSet && pickSet.has(r.song.id), smartList ? this._from(r.song) : ''],
+      shows: (r) => [Store.look(r.song), r.addedAt, !!pickSet && pickSet.has(r.song.id), smartList ? this._from(r.song) : '', collab ? Collab.addedBy(p, r) : ''],
       // What all rows go by: the list, the playlist songs are added to, and whether songs can be kept here (the phone's mark).
-      look: [this.id, pickTarget ? `${pickTarget.id}\n${pickTarget.name}` : '', smartList ? 1 : 0, offline ? 1 : 0].join('\u0000'),
+      look: [this.id, pickTarget ? `${pickTarget.id}\n${pickTarget.name}` : '', smartList ? 1 : 0, offline ? 1 : 0, collab ? 1 : 0, p.canEdit ? 1 : 0].join('\u0000'),
       onSort: (key) => {
         view.sort = Util.cycleSort(view.sort, key);
         this.renderTable();
@@ -630,6 +673,7 @@ const PlaylistPage = {
         ...extra,
         { key: 'duration', label: T('common.duration'), cls: 'col-num', render: (r) => Util.fmtClock(r.song.duration) },
         { key: 'added', label: T('common.added'), cls: 'col-date', render: (r) => Util.fmtDate(r.addedAt) },
+        ...(collab ? [{ key: 'addedBy', label: T('collab.addedBy'), cls: 'col-by', render: (r) => h('span.col-by__name', Collab.addedBy(p, r)) }] : []),
         { key: 'actions', label: T('common.actions'), sortable: false, cls: 'col-actions', render: (r) => this._actions(r, pickTarget, pickSet) },
       ],
       mobile: this._touchRows(pickTarget, pickSet, smartList),
@@ -647,7 +691,9 @@ const PlaylistPage = {
   _touchRows(pickTarget, pickSet, smartList) {
     const listId = this.id;
     const p = Store.playlist(listId);
-    const readOnly = !!(p && (p.isShared || p.isDevice || p.isGuest));
+    // A shared playlist is its owner's, unless this profile collaborates on it (5.4.0).
+    const readOnly = !!(p && ((p.isShared && !p.canEdit) || p.isDevice || p.isGuest));
+    const collab = Collab.isOn(p);
     // Downloaded Songs: queued, or deleted from this device; nothing else (some only play).
     // Another server's songs (a guest): queued there.
     const actions = p && p.isGuest ? [
@@ -703,6 +749,7 @@ const PlaylistPage = {
       title: (r) => r.song.title,
       sub: (r) => {
         const line = [r.song.artist, r.song.mix ? `(${r.song.mix})` : ''].filter(Boolean).join(' - ');
+        if (collab) return `${line} · ${Collab.addedBy(p, r)}`;
         return smartList && this._from(r.song) ? `${line} · ${this._from(r.song)}` : line;
       },
       // A song kept here (downloaded from the server).
@@ -831,7 +878,7 @@ const PlaylistPage = {
     }
     // A playlist another profile shares can only be changed by its owner; Downloaded Songs by nobody.
     const list = Store.playlist(listId) || {};
-    const readOnly = !!(list.isShared || list.isDevice);
+    const readOnly = !!((list.isShared && !list.canEdit) || list.isDevice);
     const buttons = [
       this._favButton(song),
       // With a Flow Server the songs are streamed, and one can be kept here too.
@@ -998,8 +1045,11 @@ const PlaylistPage = {
         else await window.flow.removeServerDownload(song.id);
         return true;
       });
-      if (done) deleted += 1;
-      else {
+      if (done) {
+        deleted += 1;
+        // Only the copy here is gone: a song of the server's that was playing goes on from the server.
+        if (token && !song.isDevice) Player.resumeStreamed(token);
+      } else {
         Player.resume(token);
         break;
       }

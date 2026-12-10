@@ -345,7 +345,10 @@ function start() {
       return next;
     }),
     setSettingsNow: (patch) => {
-      settings.set(copy(patch));
+      // Never the password, as in setSettings.
+      const clean = { ...(copy(patch) || {}) };
+      delete clean.serverSecret;
+      settings.set(clean);
       return true;
     },
     onLibraryChanged: on('library:changed'),
@@ -367,6 +370,12 @@ function start() {
     addToGroup: call((playlistIds, groupId) => actions.addToGroup({ playlistIds, groupId })),
     removeFromGroup: call((playlistIds, groupId) => actions.removeFromGroup({ playlistIds, groupId })),
     setPlaylistShared: call((id, shared) => actions.setPlaylistShared({ id, shared })),
+    // Collaborative playlists (5.4.0).
+    setPlaylistCollab: call((id, on) => actions.setPlaylistCollab({ id, on })),
+    answerCollab: call((id, profileId, approve) => actions.answerCollab({ id, profileId, approve })),
+    removeCollaborator: call((id, profileId) => actions.removeCollaborator({ id, profileId })),
+    requestCollab: call((id, on) => actions.requestCollab({ id, on })),
+    leaveCollab: call((id) => actions.leaveCollab({ id })),
     setFollowing: call((id, isOn) => actions.setFollowing({ id, on: isOn })),
     setGroupShared: call((id, shared) => actions.setGroupShared({ id, shared })),
     setGroupFollowing: call((id, isOn) => actions.setGroupFollowing({ id, on: isOn })),
@@ -474,7 +483,7 @@ function start() {
     profileLogout: call(() => remote.logoutProfile()),
     profileRename: call((name, pin) => remote.renameProfile(name, pin)),
     profilePin: call((pin, newPin) => remote.changePin(pin, newPin)),
-    profileDelete: call(() => remote.deleteProfile()),
+    profileDelete: call((pin) => remote.deleteProfile(pin)),
     admin: call((route, body) => remote.admin(route, body)),
     changeServerPassword: call((args) => remote.changeServerPassword(args || {})),
     onServerStatus: on('server:status'),
@@ -494,6 +503,7 @@ function start() {
     clearLyricsCache: call(() => lyricsClient.clear()),
     onLyricsChanged: on('lyrics:changed'),
     shareLink: call(() => remote.shareLink()),
+    alexa: call((action, body) => remote.alexa(String(action || ''), body)),
     recordAwayListen: call((song, listened, duration) => actions.recordAwayListen({ song, listened, duration })),
     // Internet Radio (5.3.1): played through the server, its time in the Statistics, the profile's favourites there.
     radio: radioCalls,

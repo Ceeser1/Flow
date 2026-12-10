@@ -17,12 +17,12 @@ test('clock and date formats', () => {
 
 test('a server address typed without http(s):// gets https:// where the shared client connects over https', () => {
   const { completeAddress } = require('@flow/core/address');
-  for (const a of ['ceeser.de', 'ceeser.de/flow', ' flow-test.duckdns.org ', 'music.example.com:443', 'Music.Example.com/flow/',
+  for (const a of ['example.org', 'example.org/flow', ' my-flow.duckdns.org ', 'music.example.com:443', 'Music.Example.com/flow/',
     '192.168.0.61:7878', '192.168.0.61', '999.1.1.1', '[fd7a::1]:7878', 'fe80::1', 'localhost', 'raspberrypi', 'pi.local', 'pi.lan',
-    'pi.home.arpa', 'pi.tail1234.ts.net', 'flow.example.com:7878', 'flow.example.com:80', 'http://ceeser.de', 'https://ceeser.de', '']) {
+    'pi.home.arpa', 'pi.tail1234.ts.net', 'flow.example.com:7878', 'flow.example.com:80', 'http://example.org', 'https://example.org', '']) {
     assert.equal(Util.serverAddress(a), completeAddress(a), a);
   }
-  assert.equal(Util.serverAddress('ceeser.de/flow'), 'https://ceeser.de/flow');
+  assert.equal(Util.serverAddress('example.org/flow'), 'https://example.org/flow');
   assert.equal(Util.serverAddress('192.168.0.61:7878'), '192.168.0.61:7878');
 });
 

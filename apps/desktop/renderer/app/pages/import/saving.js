@@ -105,7 +105,8 @@ extend(ImportBatch, {
     // Finishing by itself: every song saved as it came; nothing to save (all failed) ends it too.
     if (this.auto && this.auto.finish) {
       await this.finishAll();
-      if (!this.ended && this.state === 'trimming') {
+      // Songs that could not be saved stay, ready (finishAll).
+      if (!this.ended && this.state === 'trimming' && !this._ready().length) {
         const failed = this.included.filter((it) => it.state === 'failed').length;
         if (failed) toast(T('serverImport.done.failed', { count: failed }), 'error');
         this._end();
@@ -296,7 +297,10 @@ extend(ImportBatch, {
 
   /**
    * "Finish all": saves every downloaded song with its cut into the playlist,
-   * and ends the batch: whatever happens, its panel goes afterwards.
+   * and ends the batch. A song that could not be saved (the disk full, the
+   * music folder out of reach) is not thrown away with it: the batch stays
+   * with those songs, ready with their cuts and names as after "Finish this
+   * song", to be tried again or cancelled.
    */
   async finishAll() {
     if (this.state !== 'trimming') return;
@@ -317,9 +321,14 @@ extend(ImportBatch, {
       if (this.state !== 'trimming' || this.ended) return;
     }
     const entries = [];
+    const sent = [];
     for (const it of this.included) {
-      if (it.existingId && !it.added) entries.push({ existingId: it.existingId, position: it.index });
-      else if (it.state === 'ready') entries.push(this._entryOf(it));
+      if (it.existingId && !it.added) {
+        entries.push({ existingId: it.existingId, position: it.index });
+      } else if (it.state === 'ready') {
+        entries.push(this._entryOf(it));
+        sent.push(it);
+      }
     }
     if (!entries.length) {
       this._endIfDone();
@@ -337,18 +346,46 @@ extend(ImportBatch, {
       status: '',
       cancel: false,
     });
-    let summary;
+    let summary = null;
+    let reason = '';
     try {
       summary = await window.flow.finishImport(job, this._newRun());
     } catch (err) {
-      summary = { playlistId: null, name: job.playlist ? job.name : '', saved: 0, fromLibrary: 0, failed: [{ title: '', reason: err.message }], kept: [] };
+      reason = (err && err.message) || T('import.song.failed');
     }
-    try {
-      this._record(summary, entries);
-      this._toastSummary(this.job.totals, local, move);
-    } finally {
-      this._end();
+    if (this.ended) return;
+    // Which songs were saved: by their place in the list (byPosition). Nothing was when the save itself broke.
+    const by = summary ? summary.byPosition : null;
+    const left = summary ? (by ? sent.filter((it) => !by[it.index]) : []) : sent;
+    if (!left.length) {
+      try {
+        this._record(summary, entries);
+        this._toastSummary(this.job.totals, local, move);
+      } finally {
+        this._end();
+      }
+      return;
     }
+    if (summary) {
+      // What was saved counts; what stays is counted once it is saved, or cancelled.
+      this._record({ ...summary, failed: [] }, entries);
+      for (const it of sent) {
+        if (!left.includes(it)) it.state = 'saved';
+      }
+      reason = (summary.failed[0] || {}).reason || T('import.song.failed');
+    }
+    const first = left[0];
+    toast(left.length === 1
+      ? T('import.song.notSaved', { song: Util.songLine(first.meta && first.meta.title ? first.meta : { title: first.song.title }), reason })
+      : T('import.songs.notSaved', { count: left.length, reason }), 'error');
+    this._hideProgress();
+    // Open, so the songs that stay are seen.
+    this.collapsed = false;
+    this._setState('trimming');
+    ImportPanel._setPending();
+    this._drawName();
+    this._drawWarnings();
+    ImportPanel._drawBadge();
   },
 
   _toastSummary(summary, local, move) {
