@@ -9354,8 +9354,8 @@ serverImport.importOpen
 # ===== Downloads? (yt-dlp) =====
 
 downloadsHelp.desktop.getIt
-  en: Download {file} yourself from its latest release at GitHub and put it into Flow's tools folder.
-  de: Lade {file} selbst aus dem neuesten Release auf GitHub und lege es in Flows Tools-Ordner.
+  en: Download {file} yourself from its latest release at GitHub and put it into Flow's tools folder:
+  de: Lade {file} selbst aus dem neuesten Release auf GitHub und lege es in Flows Tools-Ordner:
 
 downloadsHelp.desktop.openTools
   en: Open Tools Folder

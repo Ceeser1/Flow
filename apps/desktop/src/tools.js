@@ -33,6 +33,9 @@ const findFfprobe = () => bundled(exe('ffprobe'));
 // "Downloads?" says how. On Linux its release file is yt-dlp_linux (plain
 // yt-dlp, which needs Python, is taken too), and a file downloaded is not yet
 // allowed to run: Flow allows it.
+// One put beside ffmpeg in the install folder (resources\tools) is found too
+// and copied into the tools folder: there a Flow update does not delete it
+// (the installer empties the install folder) and yt-dlp -U may write.
 function ytDlpNames() {
   return process.platform === 'linux' ? ['yt-dlp', 'yt-dlp_linux'] : [exe('yt-dlp')];
 }
@@ -50,7 +53,32 @@ function runnable(file) {
   }
 }
 
-/** yt-dlp(.exe) in Flow's tools folder, or null. */
+// Install-folder copies that could not be copied out (no room, a scanner
+// holding them): used where they are, and not copied again on every look.
+const notCopied = new Set();
+
+/** A copy of the install folder's yt-dlp in the tools folder, or null. */
+function copyOut(file, name) {
+  if (notCopied.has(file)) return null;
+  const local = path.join(paths.localToolsDir(), name);
+  // Under another name first, so a copy cut short is never taken for yt-dlp.
+  const part = `${local}.part`;
+  try {
+    fs.copyFileSync(file, part);
+    fs.renameSync(part, local);
+    return local;
+  } catch {
+    notCopied.add(file);
+    try {
+      fs.rmSync(part, { force: true });
+    } catch {
+      // Left behind: the next copy overwrites it.
+    }
+    return null;
+  }
+}
+
+/** yt-dlp(.exe) in Flow's tools folder (or, not copied there, in the install folder), or null. */
 function findYtDlp() {
   for (const name of ytDlpNames()) {
     const local = path.join(paths.localToolsDir(), name);
@@ -58,6 +86,13 @@ function findYtDlp() {
       runnable(local);
       return local;
     }
+  }
+  for (const name of ytDlpNames()) {
+    const installed = path.join(paths.bundledToolsDir(), name);
+    if (!fs.existsSync(installed)) continue;
+    const file = copyOut(installed, name) || installed;
+    runnable(file);
+    return file;
   }
   return null;
 }
@@ -104,6 +139,8 @@ function status() {
     ffmpeg: !!findFfmpeg(),
     ffprobe: !!findFfprobe(),
     ytDlp: !!findYtDlp(),
+    // Shown in "Downloads?", so nobody has to guess which tools folder.
+    dir: toolsDir(),
   };
 }
 

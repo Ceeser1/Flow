@@ -498,6 +498,7 @@ button, input, select { font: inherit; color: inherit; }
 .btn--off { opacity: 0.5; }
 .downloads-help__how { margin-top: 12px; }
 .downloads-help__how .btn { margin-top: 4px; }
+.downloads-help__dir code { word-break: break-all; user-select: text; }
 
 /* "or" and the local file buttons under the link box. */
 .local-pick {
