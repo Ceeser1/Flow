@@ -3,7 +3,7 @@
 // Settings > Flow Server > Alexa (5.5.0): the signed-in profile's paired
 // Alexas, and Connect Alexa's popup with the code to say ("Alexa, sag Flow
 // verbinde 4821"), the Alexas paired with their Disconnect, and the skill's
-// setup in short steps with the endpoint (how_to_setup_alexa.md has it all). The server does the rest (its alexa.js); a part of
+// setup in short steps with the endpoint (docs/english/alexa.md has it all). The server does the rest (its alexa.js); a part of
 // SettingsPanel (settingsPanel.js).
 
 extend(SettingsPanel, {

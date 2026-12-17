@@ -1,14 +1,21 @@
 # Flow Server API
 
-Everything a Flow Server answers, and how to call it. The Flow apps use
-exactly these routes; a script, a test tool or another client can use them
-the same way. The code is in `apps/linux-server/src/http.js` (routes),
-`sessions.js`, `downloads.js`, `live.js` and `packages/core/src/commands.js`.
+Everything a Flow Server answers, and how to call it. This is a reference for
+developers: the Flow apps use exactly these routes, and a script, a test tool
+or another client can use them the same way. The code is in
+`apps/linux-server/src/http.js` (routes), `sessions.js`, `downloads.js`,
+`live.js` and `packages/core/src/commands.js`.
+
+A client should not go by the server's version number. It checks
+`features` in [`GET /api/hello`](#get-apihello) for what the server can do.
 
 Contents: [Basics](#basics) · [Signing in](#signing-in) ·
-[Server info](#server-info) · [Library](#library) · [Commands](#commands) ·
-[Songs](#songs) · [Profiles](#profiles) · [Live channel](#live-channel) ·
-[Active Sessions](#active-sessions) · [Downloads by the server](#downloads-by-the-server) ·
+[Server info](#server-info) · [Pairing](#pairing-qr-codes) · [Library](#library) ·
+[Commands](#commands) · [Songs](#songs) · [Profiles](#profiles) ·
+[Administration](#administration) · [Internet Radio](#internet-radio) ·
+[Live channel](#live-channel) · [Active Sessions](#active-sessions) ·
+[Alexa](#alexa) · [Guests from other servers](#guests-from-other-servers) ·
+[Downloads by the server](#downloads-by-the-server) ·
 [Finding the server (UDP)](#finding-the-server-udp)
 
 ## Basics
@@ -109,8 +116,8 @@ Open to anyone (only the refusals above apply).
 {
   "app": "flow-server",
   "protocol": 2,
-  "features": ["profiles", "admin", "pin", "statistics", "smartPlaylists", "pair", "playlistGroups", "followedInGroups", "sharedGroups", "multiGroups", "download", "search", "sessions", "trim", "lyrics", "ownLyrics", "guests"],
-  "version": "4.0.0",
+  "features": ["profiles", "admin", "pin", "statistics", "radioStats", "smartPlaylists", "pair", "playlistGroups", "followedInGroups", "sharedGroups", "multiGroups", "radioFavs", "radioRelay", "collabPlaylists", "download", "search", "downloadCheck", "downloadQueue", "downloadReview", "downloadsLive", "sessions", "sessionRules", "trim", "lyrics", "ownLyrics", "lyricsSync", "guests", "alexa"],
+  "version": "<the server's version>",
   "id": "<server id>",
   "name": "Flow Server",
   "password": true,
@@ -120,39 +127,46 @@ Open to anyone (only the refusals above apply).
 }
 ```
 
-- `features`: `profiles` always; `admin` from 3.5 (the
-  [Administration](#administration) routes); `pin` from 3.5.1 (a profile
-  changes its own PIN, `POST /api/profiles/pin`); `statistics` from 3.6 (the
-  Statistics totals, `GET /api/statistics` from 4.3; an app shows the server as outdated
-  without it); `download` when the server can download
-  songs itself (yt-dlp and ffmpeg there, not turned off), and with it
-  `search` (searching by a song's name; older servers lack it); `sessions` for
-  Active Sessions (from 5.3 with `sessionRules`: a host's "queue only" and
-  votes to skip); `trim` when ffmpeg is there. From 4.0: `smartPlaylists`
-  (a playlist's `rules` kept, see Commands), `pair` (pairing codes for QR
-  codes, see [Pairing](#pairing-qr-codes)), `lyrics` (`GET
-  /api/songs/<id>/lyrics`), from 4.0 `ownLyrics` (`PUT
-  /api/songs/<id>/lyrics`), `lyricsSync` (`GET` and `POST /api/lyrics`, for
-  apps that keep copies) and `guests` while an admin lets guests from other
-  servers in (see [Guests from other servers](#guests-from-other-servers)).
-  From 4.5: `playlistGroups` (the groups' commands, `groups` in the library
-  and a playlist's `group`, see Commands). From 4.5.1: `followedInGroups`
-  (followed playlists in groups too, a group's `followed`). From 4.5.3:
-  `sharedGroups` (groups shared and followed: a group's `shared`,
-  `sharedGroups`, `groupFollows` and `groupSkips` in the library, see Commands),
-  `multiGroups` (a playlist in several groups: its `groups`,
-  `addPlaylistToGroup` and `removePlaylistFromGroup`). From 5.3.1:
-  `radioFavs` (each profile's Favourite Radios: `radioFavs` in the library,
-  `setRadioFavourite` and `renameRadio`) and `radioRelay` (Internet Radio
-  played through the server, see [Internet Radio](#internet-radio)). From
-  5.4.0: `collabPlaylists` (collaborative playlists, see Commands). From
-  5.5.0: `alexa` (the Flow skill's requests and Alexa pairing, see
-  [Alexa](#alexa)).
+- `features`: what this server can do (table below). A client checks for a
+  feature before it uses the routes or fields that belong to it.
 - `password`: whether this caller has to sign in.
 - `tailscale`: only at level 2 and up, only to callers on a private network
   that did not come through a proxy.
 - `publicUrl`: only at level 3 and 4.
 - `session`: only at level 3 and 4, away from home.
+
+**Features**
+
+Always there:
+
+| Feature | Means |
+|---|---|
+| `profiles` | [Profiles](#profiles) |
+| `admin` | the [Administration](#administration) routes |
+| `pin` | a profile changes its own PIN: `POST /api/profiles/pin` |
+| `statistics` | the Statistics totals: `GET /api/statistics` |
+| `radioStats` | Internet Radio listens are counted in the Statistics: the `recordRadioListen` command, `statistics.radio` |
+| `smartPlaylists` | a playlist's `rules` are kept (see [Commands](#commands)) |
+| `pair` | pairing codes for QR codes, see [Pairing](#pairing-qr-codes) |
+| `playlistGroups` | playlist groups: their commands, `groups` in the library |
+| `followedInGroups` | followed playlists in groups too: a group's `followed` |
+| `sharedGroups` | groups shared and followed: a group's `shared`; `sharedGroups`, `groupFollows` and `groupSkips` in the library |
+| `multiGroups` | a playlist in several groups: its `groups`, `addPlaylistToGroup`, `removePlaylistFromGroup` |
+| `radioFavs` | each profile's Favourite Radios: `radioFavs` in the library, `setRadioFavourite`, `renameRadio` |
+| `radioRelay` | Internet Radio played through the server, see [Internet Radio](#internet-radio) |
+| `collabPlaylists` | collaborative playlists, see [Commands](#commands) |
+
+Only when the server can do it:
+
+| Feature | When | Means |
+|---|---|---|
+| `download`, `search`, `downloadCheck`, `downloadQueue`, `downloadReview` | yt-dlp and ffmpeg are there, and downloads are not turned off | [Downloads by the server](#downloads-by-the-server): batches, searching by a song's name, a playlist's Update, the queue, choosing the songs |
+| `downloadsLive` | with `download` | the live channel's `downloads` event, see [Live channel](#live-channel) |
+| `sessions`, `sessionRules` | always on a running server | [Active Sessions](#active-sessions), and a host's rules ("queue only", votes to skip) |
+| `trim` | ffmpeg is there | `POST /api/songs/<id>/trim` |
+| `lyrics`, `ownLyrics`, `lyricsSync` | always on a running server | `GET` and `PUT /api/songs/<id>/lyrics`, `GET` and `POST /api/lyrics` |
+| `guests` | an admin lets guests from other servers in | [Guests from other servers](#guests-from-other-servers) |
+| `alexa` | always on a running server | [Alexa](#alexa) |
 
 ### GET /api/check
 
@@ -172,7 +186,7 @@ with other devices.
 
 ## Pairing (QR codes)
 
-From 4.0 (`pair` in the features). An app shares the server as a QR code, a
+With `pair` in the features. An app shares the server as a QR code, a
 `flow://connect` link with the server's `id`, `name`, `home` and `remote`
 address and, when the server has a password, a one-time `code` in its place:
 
@@ -183,7 +197,7 @@ address and, when the server has a password, a one-time `code` in its place:
 
 ## Library
 
-From protocol 2 (4.3) the library travels as what changed: the server keeps
+In protocol 2 the library travels as what changed: the server keeps
 a revision (`rev`) that moves with every change an app shows (a song's
 names, a playlist, a follow, a profile's name), never with a listen. An app
 keeps a copy, asks for what changed since its `rev`, and gets the rest
@@ -226,10 +240,10 @@ Query: `since=<rev>` and `as=<profile id>` (both optional).
 
 `songs` and `playlists` hold the whole of each one that changed (or is new);
 `follows`, `groupFollows`, `groupSkips`, `groups`, `sharedGroups`,
-`radioFavs` (5.3.1) and `profileNames` come only when they changed (`groups`
+`radioFavs` and `profileNames` come only when they changed (`groups`
 and `radioFavs` whole, all of this
 profile's; `sharedGroups` whole, all the others share with it). `profile` is null
-without one. `rules` (3.5): the admins' rules as they touch this caller:
+without one. `rules`: the admins' rules as they touch this caller:
 whether it may make profiles, and `songDelete` `"owner"` when only who added
 a song (and the admins) may delete it for everyone. Answers over 1 KB come
 gzipped to a caller that sends `Accept-Encoding: gzip`.
@@ -237,23 +251,23 @@ gzipped to a caller that sends `Accept-Encoding: gzip`.
 | Field | |
 |---|---|
 | `songs` | `[{ id, file, title, artist, mix, album, genre, subGenre, infoLooked, duration, format, sourceUrl, sourceKey, sourcePlaylistUrl, addedAt, addedBy, loudness, cover, cut, lyrics? }]`. `file` is relative to the music folder. No stats or stars: those are each profile's own (`GET /api/stats`, Favourites) |
-| `playlists` | `[{ id, name, createdAt, entries: [{ songId, addedAt }], source, shared, rules, favourites?, groups? }]`, this profile's own, its Favourites among them. `groups` (4.5.3; 4.5 sent `group`, one id): the ids of the playlist groups it is in, several at once, left out while it is in none |
-| `groups` | 4.5: this profile's playlist groups, folders of playlists: `[{ id, name, createdAt, followed? }]`. A group may be empty. `followed` (4.5.1): the ids of the playlists this profile follows that it put into the group (another profile's playlist has no `groups` of the follower's); in several groups too (4.5.3), gone when unfollowed or when its owner no longer shares it (4.5.3). `shared` (4.5.3): `true` while the other profiles see the group |
-| `sharedPlaylists` | the playlists of others this profile follows, with their songs: `{ id, name, createdAt, entries, ownerId, ownerName, favourites? }`; also those in the groups it follows, but those it unfollowed there (4.5.3) (the others: `GET /api/shared`) |
+| `playlists` | `[{ id, name, createdAt, entries: [{ songId, addedAt }], source, shared, rules, favourites?, groups? }]`, this profile's own, its Favourites among them. `groups`: the ids of the playlist groups it is in, several at once, left out while it is in none |
+| `groups` | this profile's playlist groups, folders of playlists: `[{ id, name, createdAt, followed? }]`. A group may be empty. `followed`: the ids of the playlists this profile follows that it put into the group (another profile's playlist has no `groups` of the follower's); in several groups too, gone when unfollowed or when its owner no longer shares it. `shared`: `true` while the other profiles see the group |
+| `sharedPlaylists` | the playlists of others this profile follows, with their songs: `{ id, name, createdAt, entries, ownerId, ownerName, favourites? }`; also those in the groups it follows, but those it unfollowed there (the others: `GET /api/shared`) |
 | `follows` | ids of the shared playlists this profile follows |
-| `radioFavs` | 5.3.1: this profile's Favourite Radios, the newest first: `[{ id, name, url, favicon, homepage, country, countryCode, tags, codec, bitrate, own, listedName? }]` (`id`: radio-browser.info's station id, or `url:<address>` for one added by its address, `own: true`); `listedName` while it has a name of its own (the name it came with) |
-| `sharedGroups` | 4.5.3: the groups the other profiles share with this one: `[{ id, name, createdAt, ownerId, ownerName, playlists }]`; `playlists`: the ids of the shared playlists in it (the owner's, and those the owner follows that are still shared) |
-| `groupFollows` | 4.5.3: ids of the shared groups this profile follows (a follow waits while the group is not shared, and goes when it is deleted) |
-| `groupSkips` | 4.5.3: `{ [groupId]: [playlistId] }`, the playlists this profile unfollowed inside a group it follows: for that group only |
+| `radioFavs` | this profile's Favourite Radios, the newest first: `[{ id, name, url, favicon, homepage, country, countryCode, tags, codec, bitrate, own, listedName? }]` (`id`: radio-browser.info's station id, or `url:<address>` for one added by its address, `own: true`); `listedName` while it has a name of its own (the name it came with) |
+| `sharedGroups` | the groups the other profiles share with this one: `[{ id, name, createdAt, ownerId, ownerName, playlists }]`; `playlists`: the ids of the shared playlists in it (the owner's, and those the owner follows that are still shared) |
+| `groupFollows` | ids of the shared groups this profile follows (a follow waits while the group is not shared, and goes when it is deleted) |
+| `groupSkips` | `{ [groupId]: [playlistId] }`, the playlists this profile unfollowed inside a group it follows: for that group only |
 | `profileNames` | `{ [profileId]: name }`, for the songs' `addedBy` (`"default"`: Default / Shared) |
 
 - `cover`: the cover's version (see [covers](#get-apisongsidcover)), `"-"`
   when none was found, null when not looked for yet.
-- `lyrics` (4.3.1): the stamp of the lyrics the server keeps for the song
+- `lyrics`: the stamp of the lyrics the server keeps for the song
   (found or not), left out while it keeps none. It changes when they do, so
   an app keeps a copy and asks for a song's lyrics only when its stamp is
   not the copy's.
-- "All Songs" is not stored: all songs. Favourites (4.3) are a playlist of
+- "All Songs" is not stored: all songs. Favourites are a playlist of
   each owner's own (`favourites: true`, id `fav-<profile id>`, `fav-default`
   for the Default / Shared): shared, followed and downloaded like any other,
   but never renamed, deleted, given rules or given to another owner. Star a
@@ -275,11 +289,16 @@ Without `since` (or too old): all songs that have any (`full: true`).
 
 ### GET /api/statistics
 
-→ `{ "statistics": { since, seconds, listens, months, days, sessions, run, late, longest }, "srev": 88 }`:
-the signed-in profile's Statistics totals (3.6), for when an app shows them.
-`since`: when they started (the server's first run of 3.6, or when the
-profile was made); `listens`: listens of 30 seconds or more. They only grow:
-deleting songs does not lower them. `srev`: the stats revision they are at.
+→ `{ "statistics": { since, seconds, listens, months, days, sessions, run, late, longest, radio }, "srev": 88 }`:
+the signed-in profile's Statistics totals, for when an app shows them.
+`since`: when they started; `listens`: listens of 30 seconds or more. They
+only grow: deleting songs does not lower them. `srev`: the stats revision
+they are at. `statistics` is null for a profile that has none yet.
+
+`radio` (`radioStats`): Internet Radio, counted apart from the songs:
+`{ seconds, listens, months, days, stations }`, `months` and `days` the
+seconds per `"YYYY-MM"` and `"YYYY-MM-DD"`, `stations` `{ [key]: { name,
+seconds, listens } }` for the most heard stations.
 
 ### GET /api/shared
 
@@ -315,7 +334,7 @@ Send up to 5000 at once:
 
 → `{ "rev": 414, "srev": 88, "results": [{ "cid": "c-001", "ok": true, "value": "p-roadtrip" }, { "cid": "c-002", "ok": true }] }`
 
-With the copy's revisions in the body (`"rev": 412, "srev": 87`, 4.3) the
+With the copy's revisions in the body (`"rev": 412, "srev": 87`) the
 answer also carries what changed since: `changes` (as `GET
 /api/library?since=`) and `stats` (as `GET /api/stats?since=`). With the
 app's `client` id too, its live channel does not send those again.
@@ -334,34 +353,48 @@ app's `client` id too, its live channel does not send those again.
 
 | `type` | Arguments | Does |
 |---|---|---|
-| `createPlaylist` | `playlistId`, `name`, `source?`, `rules?` | a new playlist with the id the client chose; a name taken already gets " (2)". `value`: its id. With `rules` (4.0) a smart playlist |
-| `setPlaylistRules` | `playlistId`, `rules` | 4.0: a smart playlist's rules changed (`null`: none) |
+| `createPlaylist` | `playlistId`, `name`, `source?`, `rules?` | a new playlist with the id the client chose; a name taken already gets " (2)". `value`: its id. With `rules` a smart playlist |
+| `setPlaylistRules` | `playlistId`, `rules` | a smart playlist's rules changed (`null`: none) |
 | `renamePlaylist` | `playlistId`, `name` | |
 | `deletePlaylist` | `playlistId`, `deleteSongs?` | with `deleteSongs: true` also the songs no other playlist or favourite of any profile has (`deletedSongs` lists them) |
 | `setPlaylistSource` | `playlistId`, `source: { url, kind }` | the link a playlist was imported from |
 | `setPlaylistShared` | `playlistId`, `shared` | other profiles may see and follow it |
 | `followPlaylist` / `unfollowPlaylist` | `playlistId` | another profile's shared playlist |
-| `setPlaylistCollab` | `playlistId`, `on` | 5.4.0 (`collabPlaylists`): the owner's shared playlist a collaboration or not (off keeps its members and requests, without their rights). Not Favourites or a smart playlist; never from the Default / Shared (`ok: false`); not shared: `ok: false` |
-| `requestCollab` | `playlistId`, `on` | 5.4.0: asks to join another profile's collaboration (`on: false`: takes the request back). Not from the Default / Shared |
-| `answerCollab` | `playlistId`, `profileId`, `approve` | 5.4.0, the owner: a request approved (the profile follows the playlist at once) or declined |
-| `removeCollaborator` | `playlistId`, `profileId` | 5.4.0, the owner: a member out; it keeps following |
-| `leaveCollab` | `playlistId` | 5.4.0: a member leaves another profile's collaboration; it keeps following |
-| `createGroup` | `groupId`, `name` | 4.5: a new playlist group with the id the client chose; a name taken already gets " (2)". `value`: its id |
-| `renameGroup` | `groupId`, `name` | 4.5 |
-| `deleteGroup` | `groupId` | 4.5: the group goes, its playlists stay (in no group). Always wins, like a delete of a playlist |
-| `addPlaylistToGroup` / `removePlaylistFromGroup` | `playlistId`, `groupId` | 4.5.3 (`multiGroups`): into one more group, or out of one, its other groups kept; own or followed playlists as for `setPlaylistGroup`; into a shared group an own one is shared too |
-| `setRadioFavourite` | `station`, `on`, `index?` | 5.3.1 (`radioFavs`): a station into this profile's Favourite Radios (first, or at `index`: an Undo) or out of them (`on: false`); one already in keeps its place and name |
-| `renameRadio` | `stationId`, `name` | 5.3.1: a favourite station's own name; `""` gives it back the one it came with. `skipped: "gone"` when it is no favourite |
-| `setPlaylistGroup` | `playlistId`, `groupId` | 4.5: the playlist into that group only (out of every other), or `""` out of all; `skipped: "gone"` when the group or the playlist is no longer there. Not Favourites. From 4.5.1 also a playlist this profile follows (kept in the group's `followed`); one not followed is `skipped: "gone"`, so an app follows it first (`followPlaylist`, then this, in one batch) |
-| `setGroupShared` | `groupId`, `shared` | 4.5.3: the other profiles see the group (with its shared playlists) and can follow it. Shared, every playlist of the owner's in it is shared too (not a smart one), and one put into it later; no longer shared, they stay shared |
-| `followGroup` / `unfollowGroup` | `groupId` | 4.5.3: another profile's shared group; its playlists come with their songs as followed ones do, without being in `follows`. Not one's own |
-| `setGroupPlaylistFollowed` | `groupId`, `playlistId`, `on` | 4.5.3: a playlist followed or not inside a group this profile follows, for that group only (`groupSkips`); `skipped: "gone"` when the group is not followed |
+| `setPlaylistCollab` | `playlistId`, `on` | `collabPlaylists`: the owner's shared playlist a collaboration or not (off keeps its members and requests, without their rights). Not Favourites or a smart playlist; never from the Default / Shared (`ok: false`); not shared: `ok: false` |
+| `requestCollab` | `playlistId`, `on` | asks to join another profile's collaboration (`on: false`: takes the request back). Not from the Default / Shared |
+| `answerCollab` | `playlistId`, `profileId`, `approve` | the owner: a request approved (the profile follows the playlist at once) or declined |
+| `removeCollaborator` | `playlistId`, `profileId` | the owner: a member out; it keeps following |
+| `leaveCollab` | `playlistId` | a member leaves another profile's collaboration; it keeps following |
+| `createGroup` | `groupId`, `name` | a new playlist group with the id the client chose; a name taken already gets " (2)". `value`: its id |
+| `renameGroup` | `groupId`, `name` | |
+| `deleteGroup` | `groupId` | the group goes, its playlists stay (in no group). Always wins, like a delete of a playlist |
+| `addPlaylistToGroup` / `removePlaylistFromGroup` | `playlistId`, `groupId` | `multiGroups`: into one more group, or out of one, its other groups kept; own or followed playlists as for `setPlaylistGroup`; into a shared group an own one is shared too |
+| `setRadioFavourite` | `station`, `on`, `index?` | `radioFavs`: a station into this profile's Favourite Radios (first, or at `index`: an Undo) or out of them (`on: false`); one already in keeps its place and name |
+| `renameRadio` | `stationId`, `name` | a favourite station's own name; `""` gives it back the one it came with. `skipped: "gone"` when it is no favourite |
+| `setPlaylistGroup` | `playlistId`, `groupId` | the playlist into that group only (out of every other), or `""` out of all; `skipped: "gone"` when the group or the playlist is no longer there. Not Favourites. Also a playlist this profile follows (kept in the group's `followed`); one not followed is `skipped: "gone"`, so an app follows it first (`followPlaylist`, then this, in one batch) |
+| `setGroupShared` | `groupId`, `shared` | the other profiles see the group (with its shared playlists) and can follow it. Shared, every playlist of the owner's in it is shared too (not a smart one), and one put into it later; no longer shared, they stay shared |
+| `followGroup` / `unfollowGroup` | `groupId` | another profile's shared group; its playlists come with their songs as followed ones do, without being in `follows`. Not one's own |
+| `setGroupPlaylistFollowed` | `groupId`, `playlistId`, `on` | a playlist followed or not inside a group this profile follows, for that group only (`groupSkips`); `skipped: "gone"` when the group is not followed |
 | `addSongToPlaylists` | `songId`, `playlistIds` | one song into several playlists |
 | `addSongsToPlaylist` | `playlistId`, `songIds` | several songs into one playlist |
 | `removeFromPlaylist` | `playlistId`, `songId` | |
+| `deleteSong` | `songId` | for everyone; the file goes to `.flow-trash` for 30 days, the song with it (an admin can restore it). With the rule `songDelete: "owner"` only the profile that added it and the admins may (`ok: false` with the reason otherwise; `deletePlaylist` then keeps those songs) |
+| `editSong` | `songId`, `artist`, `title`, `mix` | new names (title required); the file is renamed and its tags rewritten |
+| `setFavourite` | `songId`, `on` | into the profile's Favourites playlist, or out of it |
+| `setLoudness` | `songId`, `loudness` | the measured loudness, for Equalize volume |
+| `setDuration` | `songId`, `duration` | only when the server doesn't know the length (`skipped: "known"` otherwise) |
+| `recordListen` | `songId`, `listened`, `duration`, `contextId?`, `tz?`, `jamMember?` | a listen: `listened` seconds heard of `duration`; counted into the profile's stats, `listening` and `statistics`. `tz`: the app's `Date.getTimezoneOffset()`, for the day and hour it was heard (the server's own without it). From a profile it counts for the Default / Shared too (its stats and `statistics`), unless `jamMember: true` (the app was a member of a Jam, whose host's listen counts there); a Jam member on the Default counts nowhere (`skipped: "jam"`) |
+| `recordAwayListen` | `listened`, `duration`, `tz?` | a listen to a song of another server's session (as a guest there): counted in the profile's `statistics` only, not for any song |
+| `recordRadioListen` | `station`, `name`, `listened`, `tz?`, `listen?` | `radioStats`: a piece of Internet Radio heard, `listened` seconds of the station `station` (its id) named `name`; with `listen: true` it also counts as one listen of that station. Counted in `statistics.radio` only |
 
-The three above also work on another profile's playlist this profile is a
-member of while it is shared and its collaboration on (5.4.0): the server
+`trimSong` and `addSong` are commands the apps apply to their own copy only
+(a trim or an upload shown before the server has it). The server does not
+take them as commands, only through [`POST /api/songs/<id>/trim`](#post-apisongsidtrim) and
+[the upload](#put-apisongsidmetajson).
+
+The three playlist commands `addSongToPlaylists`, `addSongsToPlaylist` and
+`removeFromPlaylist` also work on another profile's playlist this profile is a
+member of while it is shared and its collaboration on: the server
 puts the change into the owner's playlist, each new entry with `addedBy`
 (the profile), and counts each profile's songs added and removed in the
 playlist's `collab.counts`. The owner's own playlist carries `collab: { on,
@@ -369,14 +402,8 @@ members, requests, counts }`; another profile sees its part on the shared
 row (`GET /api/shared`, `sharedPlaylists`): `collab: { on, me }` (`me`:
 `member`, `requested` or `""`), and a member also `members: [{ id, added,
 removed }]`, the owner first.
-| `deleteSong` | `songId` | for everyone; the file goes to `.flow-trash` for 30 days, the song with it (an admin can restore it). With the rule `songDelete: "owner"` only the profile that added it and the admins may (`ok: false` with the reason otherwise; `deletePlaylist` then keeps those songs) |
-| `editSong` | `songId`, `artist`, `title`, `mix` | new names (title required); the file is renamed and its tags rewritten |
-| `setFavourite` | `songId`, `on` | into the profile's Favourites playlist, or out of it |
-| `setLoudness` | `songId`, `loudness` | the measured loudness, for Equalize volume |
-| `setDuration` | `songId`, `duration` | only when the server doesn't know the length (`skipped: "known"` otherwise) |
-| `recordListen` | `songId`, `listened`, `duration`, `contextId?`, `tz?`, `jamMember?` | a listen: `listened` seconds heard of `duration`; counted into the profile's stats, `listening` and `statistics`. `tz`: the app's `Date.getTimezoneOffset()`, for the day and hour it was heard (the server's own without it). From a profile it counts for the Default / Shared too (its stats and `statistics`), unless `jamMember: true` (3.6: the app was a member of a Jam, whose host's listen counts there); a Jam member on the Default counts nowhere (`skipped: "jam"`) |
 
-A smart playlist's `rules` (4.0) are `{ match: "all" | "any", conditions,
+A smart playlist's `rules` are `{ match: "all" | "any", conditions,
 sort, limit }`. Each condition is `{ field, op, value }`: `artist`, `title`,
 `album`, `genre`, `info` or `mix` with `contains`, `notContains`, `is`,
 `isNot` or `startsWith` and a text; `added` or `lastPlayed` with `within` or
@@ -458,18 +485,18 @@ seconds; the uncut file goes to the trash.
 
 ### GET /api/songs/\<id\>/cover
 
-The cover in one of two sizes (4.3.1), both WebP: 512 x 512 (`?size=big`,
+The cover in one of two sizes, both WebP: 512 x 512 (`?size=big`,
 the default) or its 128 x 128 thumbnail (`?size=small`); 404 when it has
-none. A cover from before 4.3.1 (a 512 x 512 JPEG) is served as it is for
-both sizes until the server has made it into the two (in the background,
-checked at every start; its version stays). With `?v=<version>` (the song's
+none. An older cover (a 512 x 512 JPEG) is served as it is for both sizes
+until the server has made it into the two (in the background, checked at
+every start; its version stays). With `?v=<version>` (the song's
 `cover` field) it may be cached for good. `ETag` / `If-None-Match` work
 (304; the thumbnail's ETag ends in `-s`). The `Content-Type` is the
 picture's.
 
 ### POST /api/covers
 
-4.3.1. Several covers in one answer, for the rows a list shows: `{ ids:
+Several covers in one answer, for the rows a list shows: `{ ids:
 [...] (at most 100), size: "small" | "big" }`. The answer is binary
 (`application/octet-stream`): a 4-byte big-endian length, a JSON index
 `[{ id, v, n }]` (the song, its cover's version, the picture's length) of
@@ -482,13 +509,13 @@ The body is the 512 x 512 cover, a WebP kept as it is, or another picture
 (at most 4 MB) made into the two sizes with ffmpeg. Without ffmpeg only a
 512 x 512 picture is taken, and shown for both sizes. Kept only when the
 song has no cover yet. → `{ "cover": "<version>", "rev": 417 }`. With
-`?size=small` the body is its 128 x 128 WebP thumbnail (4.3.1, sent after
+`?size=small` the body is its 128 x 128 WebP thumbnail (sent after
 the big one; 415 otherwise), answered with the song's `cover`; without one
 the server makes it from the big one.
 
 ### GET /api/songs/\<id\>/lyrics
 
-From 4.0 (`lyrics` in the features). The song's lyrics, looked up on LRCLIB
+With `lyrics` in the features. The song's lyrics, looked up on LRCLIB
 (a song it does not have: on lyrics.ovh, the words without their times) and
 kept: by the server in the background for every song, one every 5
 seconds, or the first time they are asked for (none found: asked again after
@@ -507,7 +534,7 @@ LRCLIB cannot be reached.
 
 ### PUT /api/songs/\<id\>/lyrics
 
-From 4.0 (`ownLyrics` in the features). Lyrics written or edited in an
+With `ownLyrics` in the features. Lyrics written or edited in an
 app, kept for good: never looked up again, whatever the song is renamed to.
 
 ```json
@@ -523,7 +550,7 @@ with words) takes them away: the song's lyrics are looked up again. →
 
 ### GET /api/lyrics
 
-From 4.0 (`lyricsSync` in the features), for an app that keeps copies of
+With `lyricsSync` in the features, for an app that keeps copies of
 the lyrics. Every song the server has an answer for (lyrics found, or the
 note that none were), each with a stamp that changes whenever that answer
 does:
@@ -537,7 +564,7 @@ Songs not looked up yet are left out. The lyrics of one song (`GET` and
 
 ### POST /api/lyrics
 
-From 4.0 (`lyricsSync`). The lyrics of several songs in one answer:
+With `lyricsSync`. The lyrics of several songs in one answer:
 
 ```json
 { "ids": ["<song id>", "<song id>"] }
@@ -561,23 +588,22 @@ the token from `/api/login` first.
 | `POST /api/profiles` | `{ name, pin?, device?, client? }` | a new profile, signed in: `{ token, profile }`. 409 for a name taken, 403 when only admins may make profiles (the first one on a server always may) |
 | `POST /api/profiles/login` | `{ profileId, pin?, device?, client? }` | `{ token, profile }`. 403 wrong PIN (waits as for the password) or a disabled profile, 404 gone |
 | `POST /api/profiles/logout` | | `{}`: this token is for no profile again |
-| `POST /api/profiles/rename` | `{ name, pin? }` | `{ profile }`. From 3.5.1 `pin` is the profile's current PIN: 403 when it has one and that is wrong or missing (waits as for the password) |
-| `POST /api/profiles/pin` | `{ pin?, newPin }` | from 3.5.1 (`pin` in the features): `{ profile }`. `pin`: the current one, checked as for rename; `newPin`: the new one, `""` for none. The master admin's needs at least 4 characters (400). Other devices signed in to it stay signed in |
+| `POST /api/profiles/rename` | `{ name, pin? }` | `{ profile }`. `pin` is the profile's current PIN: 403 when it has one and that is wrong or missing (waits as for the password) |
+| `POST /api/profiles/pin` | `{ pin?, newPin }` | `pin` in the features: `{ profile }`. `pin`: the current one, checked as for rename; `newPin`: the new one, `""` for none. The master admin's needs at least 4 characters (400). Other devices signed in to it stay signed in |
 | `POST /api/profiles/delete` | | `{ pin }`: deletes the signed-in profile with its playlists, favourites and stats (the songs stay); `pin` is its current PIN, checked as for rename (403 `Enter the current PIN.` / `Wrong current PIN.`), not needed for a profile without one |
 
 The `token` from signing in to a profile replaces the old one: use it from
 then on. Profile names are at most 40 characters; rename, pin and delete answer
 409 without a profile signed in.
 
-The first profile a server ever has is an admin (on a server from before
-3.5, its oldest profile, once), so from 3.5.1 it needs a PIN: `POST
+The first profile a server ever has is an admin, so it needs a PIN: `POST
 /api/profiles` answers 400 without one. Only a profile with a PIN is an admin:
 an admin cannot remove its own (400), and one whose PIN is reset loses admin. `master`: the one master admin, made on the
 server only (`flow-server admin master <name>`, or the installer).
 
 ## Administration
 
-From 3.5 (`admin` in `/api/hello`'s features), for a token signed in to an
+With `admin` in `/api/hello`'s features, for a token signed in to an
 admin profile; 403 for anyone else. Routes marked *master* only for the
 master admin. Nobody changes their own profile or the master's here.
 
@@ -586,7 +612,7 @@ master admin. Nobody changes their own profile or the master's here.
 | `GET /api/admin/server` | | `{ name, version, startedAt, createdAt, songs, profiles, musicBytes, trashBytes, disk: { free, size }, ytdlp, ffmpeg, downloads, level, password, master }` |
 | `GET /api/admin/profiles` | | `{ profiles: [{ id, name, createdAt, lastSeen, addedSongs, listens, seconds, admin, master, disabled, pin, devices }], me }`. `lastSeen`: `"now"` while an app of it is connected, else ms (0: never). `listens`: listens of 30 seconds or more; `seconds`: time listened |
 | `POST /api/admin/profiles` | `{ name, pin? }` | a profile for someone else; the admin stays signed in to its own: `{ profile }` |
-| `GET /api/admin/profiles/<id>/ips` | | `{ createdIp, ips: [{ ip, device, at }] }`: where it was made (`""` before 3.5) and the newest 100 addresses and devices it signed in or connected from |
+| `GET /api/admin/profiles/<id>/ips` | | `{ createdIp, ips: [{ ip, device, at }] }`: where it was made (`""` when not known) and the newest 100 addresses and devices it signed in or connected from |
 | `POST /api/admin/profiles/<id>/delete` | `{ songs }` | deletes it; `songs: true` also every song it added, for everyone (to the trash): `{ deletedSongs }` |
 | `POST /api/admin/profiles/<id>/pin` | | its PIN taken away, and admin with it: `{ revokedAdmin }` |
 | `POST /api/admin/profiles/<id>/signout` | | its devices are signed out of it (they stay on the server): `{ devices }` |
@@ -596,8 +622,8 @@ master admin. Nobody changes their own profile or the master's here.
 | `POST /api/admin/signins/clear` | | |
 | `GET /api/admin/uploads` | | `{ uploads: [{ songId, title, artist, mix, at, by, ip, device }] }`: the songs the apps uploaded that are still on the server, newest first (the newest 100); `by` is the profile's name |
 | `POST /api/admin/uploads/delete` | `{ songId }` | `{ rev }`: the song deleted for everyone, to the trash; 404 when it is gone already |
-| `GET /api/admin/playlists` | | 4.2.3: every playlist on the server with its owner: `{ playlists: [{ id, name, ownerId, songs, seconds, smart, shared }], owners: [{ id, name, master }] }`. `ownerId` and the owners' ids: a profile, or `"default"` (the Default / Shared). A smart playlist's `songs` and `seconds` are null (the apps work its songs out from its rules) |
-| `POST /api/admin/playlists/owner` | `{ id, owner }` | 4.2.3: the playlist given to another owner: the same playlist (id, songs, rules, sharing), so its followers keep following it; the new owner no longer follows it, and a name it has already gets " (2)": `{ name, rev }`. 404 for a playlist or owner not there; 403 for the master admin's playlists unless the master asks |
+| `GET /api/admin/playlists` | | every playlist on the server with its owner: `{ playlists: [{ id, name, ownerId, songs, seconds, smart, shared }], owners: [{ id, name, master }] }`. `ownerId` and the owners' ids: a profile, or `"default"` (the Default / Shared). A smart playlist's `songs` and `seconds` are null (the apps work its songs out from its rules) |
+| `POST /api/admin/playlists/owner` | `{ id, owner }` | the playlist given to another owner: the same playlist (id, songs, rules, sharing), so its followers keep following it; the new owner no longer follows it, and a name it has already gets " (2)": `{ name, rev }`. 404 for a playlist or owner not there; 403 for the master admin's playlists unless the master asks |
 | `GET /api/admin/downloads` | | every profile's server downloads (several each with the queue): `{ batches: [{ key, profileId, profileName, state, name, url, createdAt, songs, saved, open, failed }] }`, `key` the batch's id |
 | `POST /api/admin/downloads/cancel` | `{ key }` | that download cancelled (a profile's id: all of its downloads) |
 | `GET /api/admin/sessions` | | every Active Session: `{ sessions: [...] }` as `/api/sessions` lists them, with `shared` |
@@ -605,15 +631,15 @@ master admin. Nobody changes their own profile or the master's here.
 | `GET /api/admin/trash` | | `{ items: [{ name, at, size, title, artist, by, addedBy, restorable }], bytes }` (`by`: who deleted it, `addedBy`: who added it; names, empty when not known) |
 | `POST /api/admin/trash/restore` | `{ name }` | back as it was (`restorable`: its id, names, stats, favourites and playlist places): `{ songId, rev }`; else as a new song: `{ scanned, rev }` |
 | `POST /api/admin/trash/empty` | | every file in it gone for good: `{ deleted }` |
-| `GET` / `POST /api/admin/rules` | `{ profileCreation?: "anyone" \| "admins", songDelete?: "anyone" \| "owner", guests?: true \| false }` | the rules: `{ profileCreation, songDelete, guests, discovery }`. `guests` (4.0): guests from other servers let in; turned off, every guest is out at once. `discovery` (4.0, read only): whether the server answers the network search, without which no guest finds it |
-| `GET /api/admin/backups` | | 4.0: `{ backups: [{ name, createdAt, reason, size, songs, playlists, profiles }], keep }`, newest first |
+| `GET` / `POST /api/admin/rules` | `{ profileCreation?: "anyone" \| "admins", songDelete?: "anyone" \| "owner", guests?: true \| false }` | the rules: `{ profileCreation, songDelete, guests, discovery }`. `guests`: guests from other servers let in; turned off, every guest is out at once. `discovery` (read only): whether the server answers the network search, without which no guest finds it |
+| `GET /api/admin/backups` | | `{ backups: [{ name, createdAt, reason, size, songs, playlists, profiles }], keep }`, newest first |
 | `POST /api/admin/backups/make` | | one made now: `{ backup }` |
 | `POST /api/admin/backups/restore` | `{ name }` | *master*: the library and the profiles put back as they were (a backup of now made first): `{ songs, back, missing, kept, profiles }` |
 | `POST /api/admin/password` | `{ current, password }` or `{ current, remove: true }` | *master*: the server password changed (or taken away, levels 1 and 2 only). Every device is signed out; the master's own gets `{ token }`. 403 for a wrong `current` |
 
 ## Internet Radio
 
-5.3.1, feature `radioRelay`: the web player's stations play through the
+With `radioRelay` in the features: the web player's stations play through the
 server. A page cannot let its Web Audio hear most stations itself (they send
 no CORS header), nor play one on plain http from an https page, nor read what
 a station plays. The server never asks itself or the machine's own services
@@ -667,10 +693,13 @@ data: {"rev":89,"full":false,"from":88,"songs":{"s1":{...}}}
 
 event: sessions
 data: {"sessions":[...]}
+
+event: downloads
+data: {}
 ```
 
-- `hello` first, then a `: ping` comment every 15 seconds (4.3; 10 before).
-- `rev` and `srev` (4.3): the revisions of the app's copy. From them on the
+- `hello` first, then a `: ping` comment every 15 seconds.
+- `rev` and `srev`: the revisions of the app's copy. From them on the
   server sends `library` (as `GET /api/library?since=`) and `stats` (as
   `GET /api/stats?since=`) whenever something this profile sees changes,
   at once for what is missing when the channel opens. Changes quickly one
@@ -681,6 +710,8 @@ data: {"sessions":[...]}
 - The token is checked again at each ping: a changed password or an ended
   session closes the stream with `end { reason: "auth" }`. Other reasons:
   `replaced`, `shutdown`.
+- `downloads` (`downloadsLive`): the server's downloads changed. It carries
+  nothing: a client that shows them asks `GET /api/downloads?queue=1` again.
 - 503 when 200 apps are connected already.
 - Through a proxy it has to be passed on unbuffered (`proxy_buffering off`
   in nginx; the server also sends `X-Accel-Buffering: no`).
@@ -737,7 +768,7 @@ plays, in order; leave out when unchanged), `queue` (`{ contextId, currentId,
 shuffle, manual, auto, used, cursor, history }`), `at` (when `position` was
 read, in server time), `name` ("Profile - Output device"), `shared` (false:
 not listed for others), `allowVolume`, `volume` (0-1), `crossfade`
-(seconds), `outputDelay` (ms), and from 5.3 the host's rules for its
+(seconds), `outputDelay` (ms), and the host's rules for its
 members, `queueOnly` and `skipVote` (below).
 
 **`control` actions:**
@@ -753,10 +784,10 @@ members, `queueOnly` and `skipVote` (below).
 | `playSong` | `songId`, `ids?`, `contextName?`, `contextId?` |
 | `playPlaylist` | `playlistId` or `name` (`"all"` / "All Songs" works too); worked out from the library |
 | `volume` | `value` (0-1); only when the host allows it (403) |
-| `volumeBy` | `delta` (-1 to 1, from where it is); only when the host allows it (403). From 5.5.0 |
+| `volumeBy` | `delta` (-1 to 1, from where it is); only when the host allows it (403) |
 | `skipVote` | `on` (false takes the vote back); only where the host asks for votes (409 otherwise). → `{ voted, votes, needed }`, or `{ voted: false, skipped: true }` when it settled the vote |
 
-**The host's rules** (from 5.3; `sessionRules` in the hello's `features`),
+**The host's rules** (`sessionRules` in the hello's `features`),
 set in its `state` and shown to the members as `session.rules`
 (`{ queueOnly, skipVote }`):
 
@@ -787,12 +818,12 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/jso
 | Event | To | Data |
 |---|---|---|
 | `sessions` | everyone, when the list changes | `{ sessions }` |
-| `joinRequest` | the host | `{ requestId, sessionId, client, profileName, device, ip, expiresIn }`, and `guest: true` with `serverName` for a guest from another server (4.0) |
+| `joinRequest` | the host | `{ requestId, sessionId, client, profileName, device, ip, expiresIn }`, and `guest: true` with `serverName` for a guest from another server |
 | `joinCancelled` | the host | `{ requestId, sessionId }`: taken back or run out |
 | `joinResult` | who asked | `{ requestId, sessionId, ok: true, session, state }`, or `ok: false` with `reason`: `declined` (+ `retryIn`), `expired`, `full`, `ended`, `unshared` |
-| `session` | every member, when members, the host's rules or the votes change | `{ session }`, with `joined` / `left` (a member), `hostChanged`, and from 5.3 `vote: { by, on }` (a member voted to skip, or took it back) or `skipped: { votes, needed }` |
+| `session` | every member, when members, the host's rules or the votes change | `{ session }`, with `joined` / `left` (a member), `hostChanged`, and `vote: { by, on }` (a member voted to skip, or took it back) or `skipped: { votes, needed }` |
 | `state` | the members | `{ sessionId, state }` |
-| `control` | the host | `{ sessionId, action, args, from: { client, profileName, device } }`; from 5.5.0 `from.alexa: true` for Alexa's commands (the app's own profile: its `volume` and `volumeBy` are carried out even where the host does not share its volume) |
+| `control` | the host | `{ sessionId, action, args, from: { client, profileName, device } }`; `from.alexa: true` for Alexa's commands (the app's own profile: its `volume` and `volumeBy` are carried out even where the host does not share its volume) |
 | `hostChanged` | the new host | `{ sessionId, previous: { client, profileName, device }, reason, state, session }` |
 | `left` | a member that is out | `{ sessionId, reason }`: `left`, `dropped`, `joinedOther`, `ended`, `idle` |
 
@@ -800,7 +831,7 @@ A request to join runs out after a minute. A host whose live channel drops
 hands over after 15 seconds unless it is back. The last member out ends the
 session.
 
-From 4.0 a session's members (`session.members`) may include guests from
+A session's members (`session.members`) may include guests from
 other servers (`guest: true`, `serverName`), and `session.songs` lists the
 songs guests brought, once each is all there: `[{ id, title, artist, mix,
 duration, format, by }]`. The controls take their ids like the library's
@@ -814,10 +845,11 @@ session.
 
 ## Alexa
 
-From 5.5.0 (`alexa` in the hello's `features`). The Flow skill is a custom
+With `alexa` in the hello's `features`. The Flow skill is a custom
 skill on the user's own Amazon account (development mode); Amazon calls the
 server straight, so it needs an https address on the internet (level 3 or 4).
-The skill package and its setup are in `alexa-skill/`.
+The skill's interaction models are in `apps/alexa-skill/`; its setup is
+in [alexa.md](alexa.md).
 
 ### POST /api/alexa
 
@@ -872,7 +904,7 @@ With no Alexa paired any more, the skill's id is forgotten too.
 
 ## Guests from other servers
 
-From 4.0, while the server lets them in (Administration rules, `guests: true`,
+While the server lets them in (Administration rules, `guests: true`,
 the default for a new server;
 `guests` in the features and in the discovery answer). An app of another
 server on the home network, or one with no server, joins this server's
@@ -880,7 +912,7 @@ sessions as a guest. Every route answers 403 to a caller that is not on a
 private address, and to all while guests are not let in. A guest's token
 comes from `hello`, is kept in memory only (gone with a restart, or after 12
 hours unused), and is sent as `Authorization: Bearer` or `?gt=` (for audio).
-A guest is never the host: with only guests left, the session ends
+At most 50 guests at once (503 past that). A guest is never the host: with only guests left, the session ends
 (`left` with `reason: "hostLeft"`). Nothing a guest hears is counted here.
 
 | Route | Body | Answer |
@@ -900,7 +932,7 @@ A guest is never the host: with only guests left, the session ends
 Only when `/api/hello` lists `download` (else 501). The server reads a link,
 downloads its songs in the background and keeps them aside until a client
 finishes (trims and names) each one. Without `downloadQueue` in `/api/hello`
-(servers before 4.4): one batch per profile (without profiles, one for
+(older servers): one batch per profile (without profiles, one for
 everybody). With it a profile may have up to 20 batches, see **The queue**
 below; the routes without `<id>` then mean the profile's oldest one.
 
@@ -908,11 +940,13 @@ below; the routes without `<id>` then mean the profile's oldest one.
 |---|---|---|
 | `GET /api/downloads` | | `{ batch }`, null when there is none (the oldest) |
 | `GET /api/downloads?queue=1` | | `{ batch, batches, queue, done }`, see **The queue** |
-| `POST /api/downloads` | `{ url, kind, options, cookies?, queue?, auto? }` or `{ items, name, options, queue?, auto? }` | a new batch: `{ batch }`. 409 with one open already, unless `queue: true` |
+| `POST /api/downloads` | `{ url, kind, options, cookies?, queue?, auto?, review? }` or `{ items, name, source?, options, queue?, auto? }` | a new batch: `{ batch }`. 409 with one open already, unless `queue: true` |
 | `DELETE /api/downloads` | | cancels the whole batch (the oldest): `{ batch: null }` |
 | `DELETE /api/downloads/<id>` | | cancels that batch, the profile's own only (404 otherwise) |
 | `/api/downloads/<id>/items/<i>/...` | | each `items` route below, for that batch |
 | `POST /api/downloads/search` | `{ query, page? }` | uploads for a song's name, below; downloads nothing |
+| `POST /api/downloads/check` | `{ url, cookies? }` | a playlist's Update (`downloadCheck`), below; downloads nothing |
+| `POST /api/downloads/<id>/choose` | `{ indexes }` | the songs picked of a batch in `review`, below |
 | `GET /api/downloads/items/<i>/peaks` | | `{ peaks }` of a `ready` song |
 | `GET /api/downloads/items/<i>/audio` | | the prepared file, with `Range` (and `?t=`) |
 | `GET /api/downloads/items/<i>/cover` | | the cover found (`?v=` the item's `cover`); 404 without one |
@@ -930,7 +964,7 @@ lines are kept. Or, for uploads picked from a search: `items`, up to 50
 the batch is `ready` at once, its `source` `{ url: "", name, kind: "search" }`,
 and no playlist is made unless a finish asks for one.
 
-**The queue** (only with `downloadQueue` in `/api/hello`, 4.4): the batches
+**The queue** (only with `downloadQueue` in `/api/hello`): the batches
 of every profile take turns, oldest first. A new one is `queued` while
 another has the turn (being read, or with songs still waiting to download)
 and starts once that one's last song has started. A batch whose songs have
@@ -954,7 +988,7 @@ single song into All Songs only, and ends. `done` is what such batches did in
 the last 10 minutes: `[{ id, name, url, single, at, saved, added, failed:
 [{ title, reason }], playlistId, skipped?, existing? }]`.
 
-**Choosing the songs** (only with `downloadReview` in `/api/hello`, 4.4.1):
+**Choosing the songs** (only with `downloadReview` in `/api/hello`):
 a new batch with `review: true` (a client's "Auto-accept songs lookup"
 unticked; ignored with `auto.complete`, for a single song and for `items`)
 is `review` once its list is read, instead of `ready`: nothing downloads
@@ -981,6 +1015,16 @@ an `error`); only when none can, the batch fails. A playlist's Update
 (`POST /api/downloads/check`) takes the same text and answers each item
 with its `listUrl`; send that back in the `items` of the batch of the songs
 ticked.
+
+**A playlist's Update** (only with `downloadCheck` in `/api/hello`): `POST
+/api/downloads/check` reads the link of a playlist imported from it, without
+making a batch and without downloading. → `{ listing }`: `{ single: true }`
+when the link is one song now, else `{ name, source, sourceUrl, truncated,
+sourceTotal, unreadable, links?, items }`, the items as a batch lists them
+(`existing`: the library's song of the same source). The client shows what
+is new and sends the songs picked as a new batch: `{ items, name, source }`.
+A newer check of the same link by the same profile stops this one (409); 502
+when the link cannot be read.
 
 **Searching by name** (only with `search` in `/api/hello`): `query` is a
 song's name as typed (`"Linkin Park - Numb"`, "Artist - Title" split at the
@@ -1081,7 +1125,7 @@ Each server that hears it answers the sender directly:
 {"app":"flow-server","id":"<server id>","name":"Flow Server","port":7878,"protocol":2}
 ```
 
-From 4.0 the answer also has `"guests": true` while the server lets guests
+The answer also has `"guests": true` while the server lets guests
 from other servers into its sessions.
 
 Only askers on a private address are answered, at most 30 times a minute

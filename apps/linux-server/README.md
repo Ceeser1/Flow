@@ -1,4 +1,11 @@
-# Flow Server
+# Flow Server: developer notes
+
+How to install and run it: [docs/english/server-linux.md](../../docs/english/server-linux.md),
+[docs/english/server-windows.md](../../docs/english/server-windows.md),
+[docs/english/server-remote-access.md](../../docs/english/server-remote-access.md) and
+[docs/english/server-manual.md](../../docs/english/server-manual.md). This file is how the
+server works, for developers; its HTTP interface in full is in
+[docs/english/server-api.md](../../docs/english/server-api.md).
 
 Hosts a Flow library on another machine (a Raspberry Pi, a Linux box, a
 Windows PC) and streams it to the Flow apps. It uses `@flow/core` for the
@@ -22,8 +29,7 @@ npm run server            # from the repo root
 node apps/linux-server/src/main.js --music ~/flow-music
 ```
 
-On start it prints the addresses to enter in Flow (Settings → Streaming,
-Download and Synchronization). `--port`, `--music` and `--name` are remembered
+On start it prints the addresses to enter in Flow (Settings → Flow Server). `--port`, `--music` and `--name` are remembered
 for the next start. `flow-server --help` lists everything.
 
 Songs can be dropped into the music folder by hand (a network share, a USB
@@ -70,8 +76,11 @@ instead takes its songs out of the library at the next scan.
 
 ### Installing it as a service (Linux)
 
+From a clone (the release's `Flow-Linux-Server.<version>.tar.gz` holds the
+same files):
+
 ```sh
-git clone <the repo> ~/Flow && cd ~/Flow
+git clone https://github.com/Ceeser1/Flow.git ~/Flow && cd ~/Flow
 sh apps/linux-server/install.sh           # --level N, --domain NAME, --music DIR, --port N, --yes, --no-tailscale, --no-discovery, --downloads, --no-downloads, --separate-folders, --keep-folders, --move-music (and --no-...), --uninstall
 ```
 
@@ -99,8 +108,8 @@ themselves (see below), offers a password, installs Tailscale at level 2, writes
 for the home network, and at level 2 for Tailscale. Run it again any time: once installed, it first offers 1 Only update
 (everything stays as it is set up; the service is renewed and restarted), 2
 Reinstall (the questions again; Enter keeps each answer as it is) and 3
-Uninstall. A lower level closes what a higher one opened. To update: `git
-pull`, then `sh apps/linux-server/install.sh` and 1.
+Uninstall. A lower level closes what a higher one opened. To update a clone:
+`git pull`, then `sh apps/linux-server/install.sh` and 1.
 
 ### Level 3: the internet, with Caddy
 
@@ -298,17 +307,14 @@ copy of every cover, so a server that is off still leaves them with theirs.
 
 ## Lyrics
 
-From 4.0 the apps show the playing song's lyrics (see Flow's README). For the
-server's songs the server looks them up on [LRCLIB](https://lrclib.net)
+The apps show the playing song's lyrics. For the server's songs the server looks them up on [LRCLIB](https://lrclib.net)
 (its search only; no account or key, but the internet), a song LRCLIB does
 not have on [lyrics.ovh](https://lyrics.ovh) (the words without their
 times, no key either), and keeps them in
 `lyrics/` of its home, one file per song. It does so in the background for
-every song, one every 5 seconds (new songs as they come, the whole library
-after the update to 4.0), and at once for a song an app asks for first
+every song, one every 5 seconds (new songs as they come), and at once for a song an app asks for first
 (`GET /api/songs/<id>/lyrics`). The background lookup asks once a song,
-found or not (songs kept as not found before lyrics.ovh was added: once
-more); with LRCLIB out of reach it tries again after 10 minutes. A
+found or not; with LRCLIB out of reach it tries again after 10 minutes. A
 song nothing was found for is asked about again after a week when an app
 asks; a song renamed or trimmed at once; a deleted song's lyrics go at the
 next start.
@@ -329,7 +335,7 @@ with client isolation, and if the port is taken the server says so on start
 and the address has to be typed in.
 
 Discovery is also how apps of other Flow Servers find this server's Active
-Sessions to join as guests (from 4.0, see Active Sessions below): the answer
+Sessions to join as guests (see Active Sessions below): the answer
 then says `guests: true`, once an admin allows them.
 
 ## Away from home: Tailscale
@@ -413,7 +419,7 @@ The server also guards against a proxy set up by hand, at any level:
 
 ## Sharing the server by QR code
 
-From 4.0 an app connected to the server has **Share** in its Settings (Flow
+An app connected to the server has **Share** in its Settings (Flow
 Server), and the phones **Scan**: the code is a `flow://connect` link with
 the server's id, name and Home and Remote address. With a password, the link
 holds a one-time pairing code instead: the sharing app hands the password it
@@ -478,22 +484,19 @@ deleted from an app's Settings; each can have a PIN of its own.
 
 ## Statistics
 
-From 3.6 each profile, and the Default / Shared, keeps totals for the apps'
+Each profile, and the Default / Shared, keeps totals for the apps'
 Statistics: time listened, listens of 30 seconds or more, and the time by
-month. They only grow (deleting songs does not lower them) and start at 0
-the first time the server runs 3.6; the songs' play counts (Most Played and
-the other smart lists) stay as they were. A profile's listen counts for the
+month. They only grow (deleting songs does not lower them). A profile's listen counts for the
 Default / Shared too, so it holds the whole server's listening; in a Jam
 only the host's listen counts there, the members' only for their own
-profiles. Apps older than 3.6 still count, but say nothing of Jams.
+profiles.
 
 ## Administration
 
 An admin profile gets Administration as the last category of the apps'
 Settings: the server at a glance, every profile (when made, last seen, the
 songs it added, time listened, the IP addresses and devices it came from),
-every playlist on the server with its songs, length and owner (from 4.2.3;
-picking another owner gives the playlist to that profile or the Default /
+every playlist on the server with its songs, length and owner (picking another owner gives the playlist to that profile or the Default /
 Shared, its followers keep it, and a name the new owner has already gets
 "(2)"; the master admin's playlists only the master can give away),
 the failed logins (wrong PINs and passwords), every profile's server
@@ -504,7 +507,7 @@ away (forgotten), log a profile out everywhere, disable it, or delete it,
 with or without every song it added.
 
 The first profile a server ever has is an admin by itself, so it needs a
-PIN; on a server from before 3.5 its oldest profile with a PIN, once. Only a
+PIN. Only a
 profile with a PIN can be an admin: resetting an admin's PIN takes admin
 away too. One profile can be the master admin,
 who can also change the server password and make admins in the apps. The
@@ -526,14 +529,14 @@ server's home), next to `server.json`. Administration's **Recent uploads**
 lists the uploaded songs still on the server, newest first, each with a
 Delete button (to the trash, for everyone).
 
-From 4.0 the rules also have **Allow guests in home network
+The rules also have **Allow guests in home network
 sessions/jams** (off until ticked; see Active Sessions below). Unticking it ends
 every guest's place at once.
 
 ## The library's files
 
 The library is `library.json` in the server's home, with what the apps were
-last told in `state.json`. From 4.3.4 a change (a star, a listen, a rename)
+last told in `state.json`. A change (a star, a listen, a rename)
 adds a line to `library.json.log` and `state.json.log` instead of writing the
 whole file again (some 80 MB with 100 000 songs); the whole file is written
 again once its log has grown to a quarter of it, and the log starts over.
@@ -543,7 +546,7 @@ read both.
 
 ## Backups
 
-From 4.0 the server backs up the library's data once a week, at the start
+The server backs up the library's data once a week, at the start
 (after the folder scan) when the newest backup is a week old, and looks every
 6 hours; the last 6 are kept in `backups/` of its home, one gzipped JSON file
 each. A backup holds `library.json` (the songs' names, album, genre, Info,
@@ -552,7 +555,7 @@ stats, Statistics included) and the profiles part of `server.json` (names,
 PIN hashes, admin flags): never the songs' files, the covers, the trash, the
 password, the level or a device's token. Beside each backup a small
 `<name>.info` holds its details (when, why, how many songs, playlists and
-profiles; 4.3.5), so listing the backups reads none of them whole; a big
+profiles), so listing the backups reads none of them whole; a big
 library's weekly backup is packed while the server goes on answering.
 
 A restore puts the backup's song names, playlists, favourites, follows and
@@ -589,7 +592,7 @@ The server keeps the sessions in memory only, so a restart ends them:
   previous, seek, shuffle, repeat, the queue, a song or a playlist of the
   library) and sent to the host, at most 30 per 10 seconds per app. Volume
   only when the host allows it.
-- The host's rules (from 5.3, `sessionRules` in the hello's features), told
+- The host's rules (`sessionRules` in the hello's features), told
   with its state: `queueOnly` leaves its members adding to the queue (and
   the volume, where allowed), anything else is answered 403; `skipVote`
   makes a member's Next a vote, and the host is told to go on once more than
@@ -604,7 +607,7 @@ A web server or tunnel in front has to pass the live channel on unbuffered
 (level 4 above); `doctor` checks it. Without that, Flow still works, but
 pauses and skips from other devices arrive late or not at all.
 
-**Guests from other servers** (from 4.0; on for a new server until an admin
+**Guests from other servers** (on for a new server until an admin
 unticks Allow guests in home network sessions/jams): an app of another Flow Server on the
 same home network, or one with no server, finds this server by discovery
 (which has to be on) and may ask to join a session here. The host is asked
@@ -663,12 +666,12 @@ report changes.
 | `POST /api/songs/<id>/trim` | `{ start, end, base, cut }` (only when `/api/hello` lists `trim`, i.e. with ffmpeg): the song's file cut to `start`..`end` seconds, the uncut file to the trash → `{ song, rev }`; `cut` is the trim's id (`song.cut`), `base` the cut it was made from. `{ skipped: 'repeat' }` when it is in already, `'changed'` when the song was trimmed by another app since (not applied), `'gone'` when deleted |
 | `GET /api/songs/<id>/cover?v=<version>` | the song's cover (JPEG), 404 when it has none; `song.cover` in the library is its version (`-`: none found, `null`: not looked at yet), and with the current one in `?v=` it may be cached for good; `ETag` / `If-None-Match` too |
 | `PUT /api/songs/<id>/cover` | an app's cover for a song (a JPEG body, at most 4 MB; made 512 x 512 when it is not) → `{ cover }`; kept only when the song has none yet |
-| `GET /api/songs/<id>/lyrics` | the song's lyrics (4.0, `lyrics` in the features): `{ lyrics: { found, synced, plain, instrumental, source } }`, `synced` the lines with their times, `source` `LRCLIB`, `lyrics.ovh` or `own`; 502 when LRCLIB cannot be reached |
-| `PUT /api/songs/<id>/lyrics` | lyrics written or edited in an app (4.0, `ownLyrics` in the features), body `{ lines: [{ t, end, text }] }`: kept for good (`own`), never looked up again; `{ lines: null }` takes them away (looked up again); 400 when only some lines have times |
-| `POST /api/pair` | `{ password }` (4.0, `pair`): a one-time pairing code for a QR code → `{ code, expiresIn }` (`''` without a server password); 403 for a wrong password |
+| `GET /api/songs/<id>/lyrics` | the song's lyrics (`lyrics` in the features): `{ lyrics: { found, synced, plain, instrumental, source } }`, `synced` the lines with their times, `source` `LRCLIB`, `lyrics.ovh` or `own`; 502 when LRCLIB cannot be reached |
+| `PUT /api/songs/<id>/lyrics` | lyrics written or edited in an app (`ownLyrics` in the features), body `{ lines: [{ t, end, text }] }`: kept for good (`own`), never looked up again; `{ lines: null }` takes them away (looked up again); 400 when only some lines have times |
+| `POST /api/pair` | `{ password }` (`pair` in the features): a one-time pairing code for a QR code → `{ code, expiresIn }` (`''` without a server password); 403 for a wrong password |
 | `POST /api/pair/redeem` | `{ code }` → `{ password }`, once, within 10 minutes (open to anyone); 404 for a code used or too old |
-| `GET /api/sessions/songs/<id>/audio` | a song a guest brought into this app's session (4.0), with Range |
-| `/api/guest/...` | guests from other servers (4.0, `guests`; see Active Sessions above and [Flow_server_API.md](../../Flow_server_API.md#guests-from-other-servers)) |
+| `GET /api/sessions/songs/<id>/audio` | a song a guest brought into this app's session, with Range |
+| `/api/guest/...` | guests from other servers (`guests` in the features; see Active Sessions above and [docs/english/server-api.md](../../docs/english/server-api.md#guests-from-other-servers)) |
 | `POST /api/rescan` | look through the music folder now |
 | `GET /api/live?client=<id>&device=<name>` | the app's live channel (Server-Sent Events): `hello { client, serverTime, pingMs }` first, then the Active Sessions events below; a second channel of the same app replaces the first; ends with `end { reason }` (`replaced`, `auth`, `shutdown`) |
 | `GET /api/time` | `{ time }`: the server's clock, for playing in step |
@@ -678,7 +681,7 @@ report changes.
 | `POST /api/profiles` | `{ name, pin, device }`: a new profile, signed in → `{ token, profile }`; 403 when only admins may make profiles |
 | `POST /api/profiles/login` | `{ profileId, pin, device }` → `{ token, profile }` |
 | `POST /api/profiles/logout`, `/rename` `{ name }`, `/delete` | the signed-in profile |
-| `/api/admin/...` | Administration, for an admin profile (see [Flow_server_API.md](../../Flow_server_API.md#administration)) |
+| `/api/admin/...` | Administration, for an admin profile (see [docs/english/server-api.md](../../docs/english/server-api.md#administration)) |
 | `GET /api/downloads` | the profile's download batch: `{ batch }`, `null` when there is none |
 | `POST /api/downloads` | `{ url, kind: 'song' or 'list', options: { alwaysMp3, quality, keepMp3 }, cookies }` (`cookies`: a Netscape cookie file's text, optional; only the link's site's lines are kept, and the batch says `cookies: true`): a new batch, read in the background (`state: 'listing'`, then `'ready'` or `'failed'` with `error`); 409 with one open already |
 | `DELETE /api/downloads` | cancel the whole batch: downloads stopped, files gone |

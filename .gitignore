@@ -21,8 +21,5 @@ commands.txt
 # Personal list of changes to make, kept only on this PC.
 changes.txt
 
-# Guides for the Discord, kept only on this PC.
-discord guides/
-
-# LRCGET source, only here to look at; to be deleted again.
-LRCGET/
+# VS Code workspace file, kept only on this PC.
+Flow.code-workspace
