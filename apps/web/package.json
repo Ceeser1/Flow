@@ -12,5 +12,5 @@
     "esbuild": "0.28.2"
   },
   "author": "Ceeser",
-  "license": "MIT"
+  "license": "AGPL-3.0-only"
 }

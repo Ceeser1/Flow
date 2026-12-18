@@ -83,7 +83,7 @@ Builds `dist\Flow Server Setup <version>.exe` (about 75 MB; released as
 carries the Node.js the build runs on (`FLOW_NODE_EXE` picks another
 `node.exe`), `apps/linux-server`'s and `packages/core`'s `src`, and
 `ffmpeg.exe` and `ffprobe.exe` from `apps/desktop/tools` (not in the repo; see
-the main README). makensis is electron-builder's NSIS, fetched once by
+the main README), with the licenses (`licenses\`). makensis is electron-builder's NSIS, fetched once by
 `app-builder-lib` (`MAKENSIS` points at another).
 
 `npm test -w apps/windows-server` runs setup.js from start to end on a free

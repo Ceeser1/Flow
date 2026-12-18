@@ -7,5 +7,5 @@
     "web": "node scripts/build-web.js"
   },
   "author": "Ceeser",
-  "license": "MIT"
+  "license": "AGPL-3.0-only"
 }

@@ -130,3 +130,11 @@ apps/web/             the web player
 apps/alexa-skill/     the Alexa skill's interaction models
 docs/                 the installation and user guides (english/, deutsch/)
 ```
+
+## License
+
+Flow is free software under the [GNU AGPL v3](LICENSE): use it, change it and
+pass it on, but whoever passes on a changed version, or runs one as a service
+for others, has to share its source code under the same license. ffmpeg, which
+comes with the desktop apps and the Windows server, is under the GPL v3.
+[NOTICE.md](NOTICE.md) has the details, and the other software Flow uses.

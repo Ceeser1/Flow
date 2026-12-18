@@ -11,6 +11,7 @@
 //   app\node_modules\@flow\core\   packages/core's package.json and src
 //   app\windows\    src (setup.js, run.js, windows.js)
 //   tools\          ffmpeg.exe and ffprobe.exe from apps/desktop/tools, when there
+//   licenses\       Flow's LICENSE and NOTICE.md, and the GPL ffmpeg is under
 //   flow-server.cmd the server's command line
 //   icon.ico        Flow's icon
 //   Flow Server Tray.exe  the icon in the notification area (tray\tray.cs,
@@ -84,6 +85,12 @@ async function main() {
     else missing.push(exe);
   }
   if (missing.length) console.warn(`Without ${missing.join(' and ')} (not in apps/desktop/tools): the server then gives hand-placed songs no length or tags, and cannot download.`);
+
+  const licenses = path.join(STAGE, 'licenses');
+  fs.mkdirSync(licenses);
+  for (const [from, to] of [['LICENSE', 'LICENSE.txt'], ['NOTICE.md', 'NOTICE.md'], [path.join('licenses', 'GPL-3.0.txt'), 'GPL-3.0.txt']]) {
+    fs.copyFileSync(path.join(ROOT, from), path.join(licenses, to));
+  }
 
   fs.writeFileSync(path.join(STAGE, 'flow-server.cmd'), [
     '@echo off',

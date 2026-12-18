@@ -52,6 +52,18 @@
       {
         "from": "build/icon.ico",
         "to": "icon.ico"
+      },
+      {
+        "from": "../../LICENSE",
+        "to": "licenses/LICENSE.txt"
+      },
+      {
+        "from": "../../NOTICE.md",
+        "to": "licenses/NOTICE.md"
+      },
+      {
+        "from": "../../licenses/GPL-3.0.txt",
+        "to": "licenses/GPL-3.0.txt"
       }
     ],
     "win": {
@@ -99,5 +111,5 @@
     }
   },
   "author": "Ceeser",
-  "license": "MIT"
+  "license": "AGPL-3.0-only"
 }
