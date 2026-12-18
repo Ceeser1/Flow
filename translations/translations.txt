@@ -7303,8 +7303,8 @@ alexa.setup.heading
   de: So richtest du deinen Alexa-Skill ein
 
 alexa.setup.guide
-  en: Read the how_to_setup_alexa.md for detailed instructions.
-  de: Lies how_to_setup_alexa.md für die ausführliche Anleitung.
+  en: Detailed instructions: docs/english/alexa.md on Flow's GitHub page.
+  de: Ausführliche Anleitung: docs/deutsch/alexa.md auf Flows GitHub-Seite.
 
 # The steps, one per line; the endpoint is shown under the third
 alexa.setup.steps
@@ -9354,8 +9354,8 @@ serverImport.importOpen
 # ===== Downloads? (yt-dlp) =====
 
 downloadsHelp.desktop.getIt
-  en: Download {file} yourself from its latest release at GitHub and put it into Flow's tools folder.
-  de: Lade {file} selbst aus dem neuesten Release auf GitHub und lege es in Flows Tools-Ordner.
+  en: Download {file} yourself from its latest release at GitHub and put it into Flow's tools folder:
+  de: Lade {file} selbst aus dem neuesten Release auf GitHub und lege es in Flows Tools-Ordner:
 
 downloadsHelp.desktop.openTools
   en: Open Tools Folder

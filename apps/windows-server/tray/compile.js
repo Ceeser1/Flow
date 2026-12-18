@@ -32,7 +32,7 @@ function compile(out, icon) {
     '[assembly: AssemblyTitle("Flow Server")]',
     '[assembly: AssemblyProduct("Flow Server")]',
     '[assembly: AssemblyCompany("Ceeser")]',
-    '[assembly: AssemblyCopyright("MIT License")]',
+    '[assembly: AssemblyCopyright("Copyright (C) 2026 Ceeser, AGPL-3.0")]',
     `[assembly: AssemblyVersion("${version}.0")]`,
     `[assembly: AssemblyFileVersion("${version}.0")]`,
     '',

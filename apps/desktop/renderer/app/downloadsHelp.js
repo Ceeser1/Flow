@@ -29,6 +29,8 @@ const DownloadsHelp = {
     const how = computer
       ? h('div.downloads-help__how', { hidden: true },
         h('p.modal__text', T('downloadsHelp.desktop.getIt', { file: this.file })),
+        // Which folder that is: the install folder's tools, where ffmpeg is, is another.
+        Store.tools && Store.tools.dir ? h('p.modal__text.downloads-help__dir', h('code', Store.tools.dir)) : null,
         h('button.btn', { type: 'button', onclick: () => window.flow.openToolsFolder().catch((err) => toast(err.message, 'error')) }, T('downloadsHelp.desktop.openTools')))
       : h('div.downloads-help__how', { hidden: true },
         h('p.modal__text', T('downloadsHelp.phone.serverDownloads')));

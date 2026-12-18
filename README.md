@@ -6,6 +6,8 @@ Flow Server at home and listen everywhere.
 
 Flow is made for private use.
 
+**→ [Installation guides](docs/english/README.md)** · [Deutsche Anleitungen](docs/deutsch/README.md)
+
 ## Features at a glance
 
 ### Your library
@@ -61,7 +63,7 @@ Flow is made for private use.
 - **English and German**
 
 ### Flow Server (optional)
-- Your library lives on a **Raspberry Pi, a Linux machine or a Windows PC**;
+- Your library lives on a **Linux Server/PC (e.g. Raspberry Pi) or a Windows Server/PC**;
   every app that connects can play from it
 - **Profiles** with their own playlists, favourites and stats, protected by a PIN
   if you like
@@ -71,9 +73,8 @@ Flow is made for private use.
 - **Shared playlists** to follow other profiles' playlists
 - **Administration** for admins: profiles, every playlist and who owns it, rules, recent uploads, trash
 - **Weekly backups**
-- **Alexa**: "Alexa, tell Flow to play playlist Evening Mix", "... to play the
-  song In the End", louder, next song, what's playing (a skill on your own Amazon account; the server must be
-  reachable over the internet, see [how_to_setup_alexa.md](alexa-skill/how_to_setup_alexa.md))
+- **Alexa**: Set up your own Dev-Alexa skill connected to your server to interact
+  with Flow ([how to set it up](docs/english/alexa.md))
 
 ### Jam sessions
 - Listen **together** with other devices on the same server
@@ -90,33 +91,20 @@ Flow is made for private use.
 
 ## The apps
 
-| App | What it is |
-|---|---|
-| **Windows** | The full app, with or without a Flow Server |
-| **Linux** | The same app as a `.deb` or `.AppImage` |
-| **Android** | Plays from a Flow Server and from the phone's own songs, also in the background |
-| **iPhone** | Plays from a Flow Server |
-| **Web player** | Flow in the browser, connected to a Flow Server |
-| **Flow Server** | For Linux (Raspberry Pi included) and Windows |
+| App | What it is | Guide |
+|---|---|---|
+| **Windows** | The full app, with or without a Flow Server | [Install](docs/english/install-windows.md) |
+| **Linux** | The same app as a `.deb` or `.AppImage` | [Install](docs/english/install-linux.md) |
+| **Android** | Plays from a Flow Server and from the phone's own songs, also in the background | [Install](docs/english/install-android.md) |
+| **iPhone** | Plays from a Flow Server and from the phone's own songs | [Install](docs/english/install-iphone.md) |
+| **Web player** | Flow in the browser, connected to a Flow Server | [Set up](docs/english/install-web-player.md) |
+| **Flow Server** | For Linux (Raspberry Pi included) and Windows | [Linux](docs/english/server-linux.md) · [Windows](docs/english/server-windows.md) |
 
-## Getting started
-
-1. Download the installer for your system from
-   [Releases](https://github.com/Ceeser1/Flow/releases).
-2. Install and start Flow. Your songs go into `Music\FlowPlayer`.
-3. Optional: set up a Flow Server (see
-   [apps/linux-server](apps/linux-server/README.md) or
-   [apps/windows-server](apps/windows-server/README.md)) and turn on
-   **Use a Flow Server** in Settings.
+All downloads are on the [Releases page](https://github.com/Ceeser1/Flow/releases);
+[docs/english/README.md](docs/english/README.md) says which file is for which device.
 
 Flow plays your own files right away. Adding songs from links needs an extra
 tool that is not included; the **Downloads?** button in Add Songs explains it.
-
-### Linux
-
-- **deb** (Debian, Ubuntu, Mint, …): `sudo apt install ./flow_<version>_amd64.deb`
-- **AppImage** (any 64-bit Linux): `chmod +x Flow-<version>.AppImage`, then
-  start it. Needs `libfuse2`. On Ubuntu 24.04 and newer use the deb.
 
 ## For developers
 
@@ -128,7 +116,8 @@ npm run dist    # build the Windows installer
 ```
 
 `ffmpeg.exe` and `ffprobe.exe` are not in the repository: put them into
-`apps/desktop/tools/`. Each app has its own README with details.
+`apps/desktop/tools/`. Each app's README has its developer notes; the
+server's HTTP interface is in [docs/english/server-api.md](docs/english/server-api.md).
 
 ```
 packages/core/        shared code of every Flow app
@@ -138,4 +127,14 @@ apps/windows-server/  Flow Server installer for Windows
 apps/android/         the Android app
 apps/ios/             the iPhone app
 apps/web/             the web player
+apps/alexa-skill/     the Alexa skill's interaction models
+docs/                 the installation and user guides (english/, deutsch/)
 ```
+
+## License
+
+Flow is free software under the [GNU AGPL v3](LICENSE): use it, change it and
+pass it on, but whoever passes on a changed version, or runs one as a service
+for others, has to share its source code under the same license. ffmpeg, which
+comes with the desktop apps and the Windows server, is under the GPL v3.
+[NOTICE.md](NOTICE.md) has the details, and the other software Flow uses.

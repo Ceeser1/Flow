@@ -1,6 +1,6 @@
 {
   "name": "flow-web",
-  "version": "5.6.1",
+  "version": "6.0.0",
   "description": "Flow's web player: the desktop renderer in a browser, as a client of a Flow Server",
   "private": true,
   "scripts": {
@@ -12,5 +12,5 @@
     "esbuild": "0.28.2"
   },
   "author": "Ceeser",
-  "license": "MIT"
+  "license": "AGPL-3.0-only"
 }

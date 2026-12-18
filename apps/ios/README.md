@@ -1,54 +1,34 @@
-# Flow for iPhone
+# Flow for iPhone: developer notes
 
-Flow on the iPhone, the Android app's twin: it plays the songs of your Flow
-Server (the one on your computer or your Raspberry Pi) and songs kept on the
-phone, with Flow's look and phone layout. Work in progress: built and tried out
-in the iOS Simulator on GitHub's Macs; not yet tried on a real iPhone.
+How to install and use the iPhone app: [docs/english/install-iphone.md](../../docs/english/install-iphone.md).
 
-- **Flow Server:** found on the home network at the first start, or its
-  address typed in; profiles, playlists, favourites and listening stats are the
-  server's.
-- **Playing with the screen locked:** the music goes on in the background, with
-  the lock screen's and Control Center's controls, headphones and the car.
-  The sleep timer works there too.
-- **Downloads** and **songs of the phone's own** (Add Songs > Open local
-  File(s) / Folder, from the Files app).
-- **Song Transition** (the end of a song and the start of the next one
-  overlap) and **Equalize volume** both ways, also with the screen locked.
-- **The home screen widget** (small and medium): the song playing with
-  Play/Pause and Next (the medium one: Previous and the timeline too). Its
-  Play also works when Flow is not running: Flow starts in the background
-  and plays the song it was on.
+The iPhone app is the Android app's twin: the same page and the same
+`window.flow`, with a Swift side in place of Android's Java. It is built and
+tested in the iOS Simulator on GitHub's Macs.
 
-Not on the iPhone: the share target (each extension of an app costs a free
-Apple ID one of its 10 App IDs a week; Flow and its widget take two). In 4.0
-also not: Scan for a server's QR code, and joining another server's
-sessions as a guest; the rest of 4.0 (lyrics, smart playlists, Continue with
-similar songs, a playlist's Update, Share) comes with the shared pages.
+What the iPhone does differently:
 
-Needs iOS 18.4 or later (iPhone XS / XR and newer): from 18.4 iOS plays Ogg
-Opus itself, the format most of Flow's songs from YouTube are in. Ogg Vorbis
-(.ogg) iOS does not play (neither 18 nor 26): downloads are saved as MP3
-instead, and for an .ogg put into the music folder by hand a Flow Server with
-ffmpeg sends such a song as Opus (converted once and kept), streamed or downloaded; a
-Vorbis file of the phone's own is not imported, and says why.
+- No share target and no QR code scanner. Each extension of an app costs a
+  free Apple ID one of its 10 App IDs a week; Flow and its widget take two.
+- No guest in other servers' sessions.
+- Needs iOS 18.4 or later: from 18.4 iOS plays Ogg Opus itself, the format
+  most songs from YouTube are in. Ogg Vorbis (.ogg) iOS does not play:
+  downloads are saved as MP3 instead, a Flow Server with ffmpeg sends a
+  Vorbis song as Opus (converted once and kept), and a Vorbis file of the
+  phone's own is not imported, and says why.
 
-## Installing
+## Release builds
 
-Flow is not in the App Store. An iPhone runs it when it is signed with the
-owner's own Apple ID, which a sideloading app does: **SideStore** (free). Each
-person installs SideStore once (with a computer, for the setup), opens
-`Flow.ipa` in it and signs it with their Apple ID; a free Apple ID's signature
-lasts 7 days, and SideStore renews it on the phone. Flow's songs and settings
-stay through renewals and updates.
-
-`Flow.ipa` comes from the iOS workflow's runs on GitHub (the artifact
-`Flow-ipa-<run>`, kept 30 days), sealed with the owner's key, as the
-repository is public. Opened with the key:
+The ipa that installs on an iPhone comes from the iOS workflow's runs on
+GitHub (the artifact `Flow-ipa-<run>`, kept 30 days). As the repository is
+public, it is uploaded only sealed with the owner's key (the secret
+`FLOW_IPA_KEY`), and opened with:
 
 ```
-node apps/ios/scripts/sealed.js open Flow-3.2.0.ipa.sealed Flow.ipa --key-file <the key's file>
+node apps/ios/scripts/sealed.js open Flow-<version>.ipa.sealed Flow.ipa --key-file <the key's file>
 ```
+
+It is released as `Flow-iOS.<version>.ipa`.
 
 ## Building
 
